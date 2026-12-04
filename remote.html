@@ -243,8 +243,7 @@ function gachaHTML(){
         <button class="b" data-g="cancel">Cancel</button>`
       : `<div class="seg"><button class="b primary" data-g="free">&#127873; Free pull</button><button class="b primary" data-g="buy">&#127873; Buy (&minus;${cost.toLocaleString()})</button></div>`}
     ${last ? `<div class="note">Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b>${last.paid ? ` for ${Number(last.paid).toLocaleString()} points` : ""}</div>
-      <div class="seg"><button class="b" data-g="again">Show again</button><button class="b" data-g="back">Put back${last.paid ? " + refund" : ""}</button></div>` : ""}
-    <button class="b" data-g="hide">Take prize screen off TV</button></div>`;
+      <div class="seg"><button class="b" data-g="again">Show again</button><button class="b" data-g="back">Put back${last.paid ? " + refund" : ""}</button></div>` : ""}</div>`;
 }
 $("tab-tv").onclick = e => {
   const b = e.target.closest("[data-tv]"); if (b) { send({ a: "tv", key: b.dataset.tv }); return; }

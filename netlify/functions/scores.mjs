@@ -9,7 +9,7 @@
 //                      &view=tv = the slim version the TV polls every ~1.2 s
 //   save          POST teams + audit + music + links + feud + jeopardy (full replace, from the host page)
 //   display, musicplay, jplay, spin, award_points, media_put / media, jlib_* — see each case below.
-//   gacha (GET), gacha_save, gacha_pull, gacha_show, gacha_hide, gacha_return — the Gachapon prize machine.
+//   gacha (GET), gacha_save, gacha_pull, gacha_show, gacha_return — the Gachapon prize machine.
 // Teams carry a stable id so other tools (phone buzzers, the Feud site) can refer to the same team.
 
 import { getStore } from "@netlify/blobs";
@@ -224,8 +224,7 @@ function jeopardyTV(s) {
       c: p.cell.c, r: p.cell.r, cat: c.name, value: b.values ? b.values[p.cell.r] : null, stage: p.stage,
       clue: p.stage === "pick" ? null : q.clue,
       resp: p.stage === "answer" ? q.resp : null,
-      mediaCmd: p.media || null, clips: p.clips === "laptop" ? "laptop" : "tv",
-      prize: p.stage === "answer" && p.prize ? p.prize : null
+      mediaCmd: p.media || null, clips: p.clips === "laptop" ? "laptop" : "tv"
     };
   }
   return out;
@@ -485,11 +484,6 @@ export default async (req) => {
           media: (body.media && ["play", "pause", "restart"].includes(body.media.cmd))
             ? { cmd: body.media.cmd, n: Math.round(Number(body.media.n) || 0) } : (sameCell ? (prev.media || null) : null)
         };
-        // Prize screen: { name, color } of the team that won it; "at" lets the TV show it once (and not replay after a refresh)
-        if (state.jplay.stage === "answer" && sameCell && body.prize && typeof body.prize === "object") {
-          const pc = String(body.prize.color || "");
-          state.jplay.prize = { name: String(body.prize.name || "").slice(0, 40), color: /^#[0-9a-fA-F]{3,8}$/.test(pc) ? pc : "", at: Date.now() };
-        } else if (state.jplay.stage === "answer" && sameCell && prev.prize && body.prize !== false) state.jplay.prize = prev.prize;
         await save(state);
         return json({ ok: true, jplay: state.jplay, now: Date.now() });
       }
@@ -549,6 +543,7 @@ export default async (req) => {
       case "gacha_pull": {
         // Pull a capsule for a team: picks a prize at random, takes one off the inventory and puts the pull on the TV.
         // { team:{ id, name, color }, src:"jeopardy"|"bonus", paid: points the team spent (the laptop deducts them),
+        //   score: the team's total before paying (the TV shows score - paid = new total),
         //   preview:true (Build mode test: nothing is used up) }
         // src "jeopardy" adds the open clue's correct response so the TV can show it with the pull.
         const g = await loadGacha();
@@ -569,6 +564,7 @@ export default async (req) => {
         }
         state.gacha = { id: pull.id, show: newGachaId("s"), at: Date.now(), team: team.name, color: team.color, prize: pull.prize,
           empty: !prize, src, paid, preview, left: gachaLeft(g),
+          before: paid && prize ? Math.round(Number(body.score) || 0) : null, after: paid && prize ? Math.round(Number(body.score) || 0) - paid : null,
           answer: ans ? ans.resp : null, cat: ans ? ans.cat : "", value: ans ? ans.value : null };
         await save(state);
         return json({ ok: true, pull, empty: !prize, prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
@@ -579,11 +575,6 @@ export default async (req) => {
         state.gacha.show = newGachaId("s"); state.gacha.at = Date.now(); state.gacha.hidden = false; state.gacha.again = true;
         await save(state);
         return json({ ok: true, gacha: state.gacha });
-      }
-      case "gacha_hide": {
-        // Take the prize screen off the TV
-        if (state.gacha) { state.gacha.hidden = true; await save(state); }
-        return json({ ok: true });
       }
       case "gacha_return": {
         // Undo a pull (wrong team, mistake): the capsule goes back into the inventory. { id }

@@ -326,5 +326,4 @@
   document.addEventListener("pointerdown", e => { if (drawer.classList.contains("open") && !drawer.contains(e.target) && e.target !== rsTab && tour.hidden) showSheet(false); });
   drawer.querySelector("#rsClose").onclick = () => showSheet(false);
   drawer.querySelector("#rsClear").onclick = () => { store.set("kavaRunSheet", JSON.stringify({ day: today(), done: {} })); renderSheet(); };
-  window.showRunSheet = showSheet;
 })();

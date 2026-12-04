@@ -1,7 +1,7 @@
 // gacha-host.js — the Gachapon prize machine on the laptop.
 //   * Build → Prizes: the prize inventory (name + how many), a paste-a-list box, and the recent pulls (with Put back)
 //   * Host: each team has 🎁 Free (a free pull) and 🎁 Buy (spends the set number of points, then pulls).
-//     🎁 Prizes in the team panel's toolbar shows how many are left and the last pull (Show again / Put back / Off TV).
+//     🎁 Prizes in the team panel's toolbar shows how many are left and the last pull (Show again / Put back).
 //   * Jeopardy prize questions call Gacha.pull(team, "jeopardy") when they're answered correctly (scores-host.html)
 // The server picks the prize at random, takes it off the inventory and puts the pull on the TV (scores.mjs, gacha_*).
 (function () {
@@ -123,7 +123,8 @@
     await flushSave();
     const t = team ? { id: team.id || "", name: team.name || "", color: team.color || "" } : { id: "", name: "", color: "" };
     let r;
-    try { r = await call("gacha_pull", { team: t, src: src === "jeopardy" ? "jeopardy" : "bonus", paid: (opts && opts.paid) || 0, preview: !!(opts && opts.preview) }); }
+    const paid = (opts && opts.paid) || 0;
+    try { r = await call("gacha_pull", { team: t, src: src === "jeopardy" ? "jeopardy" : "bonus", paid, score: paid ? (team.score || 0) : undefined, preview: !!(opts && opts.preview) }); }
     catch(e) { say("Couldn't reach the server"); return null; }
     if (r.status === 409) { take(r.d); say("No prizes left — add some in Build → Prizes"); return null; }
     if (!r.ok) { say("Couldn't pull a prize"); return null; }
@@ -140,7 +141,6 @@
     try { const r = await call("gacha_show", { id }); if (!r.ok) say("A newer prize pull is on the TV"); else say("Prize screen back on the TV"); return r.ok; }
     catch(e) { say("Couldn't reach the server"); return false; }
   }
-  async function hide(){ try { await call("gacha_hide", {}); say("Prize screen off the TV"); } catch(e) {} }
   async function putBack(id){
     try {
       const r = await call("gacha_return", { id });
@@ -363,7 +363,7 @@
       : `<div class="g-hint">Each team's <b>&#127873; Free</b> gives a free pull; <b>&#127873; &minus;${G.cost.toLocaleString()}</b> buys one with points (the price is set in Build &rarr; Prizes).</div>`}
       ${last ? `<div class="g-pop-last"><span>Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b>${lastPaid}</span>
         <div class="row"><button class="mbtn" data-p="again">Show again</button><button class="mbtn" data-p="back" title="Undo: the prize goes back into the inventory${last.paid ? " and the points go back to the team" : ""}">Put back${last.paid ? " + refund" : ""}</button></div></div>` : ""}
-      <div class="g-pop-foot"><button class="mbtn" data-p="hide">Take prize screen off TV</button><button class="mbtn" data-p="manage">Edit prizes</button></div>`;
+      <div class="g-pop-foot"><button class="mbtn" data-p="manage">Edit prizes</button></div>`;
   }
   async function popClick(e){
     const t = e.target.closest("[data-team]"), p = e.target.closest("[data-p]");
@@ -379,7 +379,6 @@
     if (k === "close") closePicker();
     else if (k === "again" && G.latest) show(G.latest.id);
     else if (k === "back" && G.latest) { await putBack(G.latest.id); G.latest.back = true; renderPicker(); }
-    else if (k === "hide") { hide(); closePicker(); }
     else if (k === "manage") { closePicker(); if (typeof window.setHostMode === "function") window.setHostMode("build"); if (typeof setView === "function") setView("prizes"); }
   }
 
@@ -395,12 +394,12 @@
       const team = teamsNow().find(x => x.id === args[0]);
       if (team) { if (args[1] === "buy") await buyPull(team); else await freePull(team); }
     } else if (fn === "again" && G.latest) show(G.latest.id);
-    else if (fn === "hide") hide();
     else if (fn === "back" && G.latest && !G.latest.back) { await putBack(G.latest.id); G.latest.back = true; }
   }
 
-  window.Gacha = { pull, show, hide, putBack, refresh, freePull, buyPull, paintTeams, pullForCell, forgetCells, openPicker, closePicker, remoteView, remoteRun,
-    opened(){ refresh(); renderStage(); }, get state(){ return G; },
+  // what the rest of the page uses (scores-host.html: Jeopardy prize questions, team rows, setView, phone remote)
+  window.Gacha = { pull, show, freePull, buyPull, paintTeams, pullForCell, forgetCells, openPicker, remoteView, remoteRun,
+    opened(){ refresh(); renderStage(); },
     test(){ return pull({ name: "Test team", color: "#F36F03" }, "bonus", { preview: true }); } };
 
   function init(){

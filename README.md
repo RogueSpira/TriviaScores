@@ -406,23 +406,30 @@ plays a gachapon animation on the TV.
 the TV shows the Correct flash, then the Gachapon screen: the **correct answer stays big across the top**, the machine
 cranks, a capsule drops out, wiggles and pops open with the prize and the team's name (about 6 seconds, then it stays up
 ~13 more seconds). The laptop's answer panel says "Shell Shocked pulled: Keychain" with **Show prize again** (same prize,
-nothing else used up) and **Take off TV**. Points added by hand instead? The panel shows **Pull prize for <team>**.
+nothing else used up). Points added by hand instead? The panel shows **Pull prize for <team>**.
 
 **Free and bought pulls (Dec 4, later) — on each team** (Host mode, bottom line of every team, left of the Bid box)
 - **🎁 Free** — a free pull for that team (lowest score, a great moment…). The TV plays the pull over whatever it's showing,
   with "Bonus Gachapon!" on top.
 - **🎁 −500** — the team buys a pull: the price comes off its score right away (Score history: "gachapon"), then the TV
-  plays the pull with "Gachapon! <team> cashed in 500 points". Greyed out when the team doesn't have enough points.
+  plays the pull with the math across the top: "<team> bought a pull — 1,200 − 500 = 700 pts" (the new total counts down). Greyed out when the team doesn't have enough points.
 - The price is set in **Build → Prizes → Price to buy a pull** (default 500).
 - **🎁 Prizes** (team panel toolbar, where Bids on/off was) shows how many capsules are left. Click it for the last pull:
-  **Show again**, **Put back** (a bought pull gets its points back: "prize refund" in Score history), **Take prize screen
-  off TV**, **Edit prizes**.
+  **Show again**, **Put back** (a bought pull gets its points back: "prize refund" in Score history), **Edit prizes**.
+  The prize screen goes away on its own (~19 s); Put back also takes it off the TV.
 - Out of prizes: both buttons grey out. A prize question still plays, ending in "Mystery prize! — see the host".
 - The **Bids on/off** toggle is gone: the Bid box is always on each team (it now says "Bid" inside the box).
 
-**Phone remote** — TV tab: **🎁 Free pull** or **🎁 Buy (−500)** → tap the team; Show again / Put back / Take off TV. Jeopardy tab: a prize
+**Phone remote** — TV tab: **🎁 Free pull** or **🎁 Buy (−500)** → tap the team; Show again / Put back. Jeopardy tab: a prize
 question shows who pulled what, or **Pull prize for <team>**.
 
 Run sheet: "Check the prize inventory" is under Before doors. Tutorials (Jeopardy, Scores & the finale) cover both kinds
 of pull. **Reset for tonight** starts prize questions fresh but keeps the inventory.
-Server actions: `gacha` (GET), `gacha_save`, `gacha_pull`, `gacha_show`, `gacha_hide`, `gacha_return`.
+Server actions: `gacha` (GET), `gacha_save`, `gacha_pull`, `gacha_show`, `gacha_return`.
+
+## Cleanup (Dec 4)
+Removed things that no longer did anything: the "Take prize screen off TV" buttons (laptop, Jeopardy panel, phone) and the
+server's `gacha_hide`, the old Prize-screen code from before the Gachapon (`jplay` prize field), the Bids on/off toggle and
+its leftover label style, and two unused page exports (`jShowPrize`, `showRunSheet`).
+Note: the repo also has an old copy of the whole tool in a `scores/` folder. The site doesn't use it; delete that folder in
+GitHub if you don't want it (uploading files can't remove it).
