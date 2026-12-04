@@ -389,3 +389,36 @@ Top to bottom, the laptop header now reads in one direction:
 - Fix: the phone shows **Sent…** until the server confirms the buzz (usually a fraction of a second), then shows its
   real place using the server's times. A turned-down buzz is dropped and the button frees up. Every screen now keeps
   the server's time for each buzz. Laptop, TV and phone remote behave the same as before.
+
+## Gachapon prize machine (Dec 4) — gacha-host.js
+Replaces the physical gachapon machine: a pull picks a random prize from your inventory, takes one off the list and
+plays a gachapon animation on the TV.
+
+**Prize inventory — Build → 🎁 Prizes** (the tab sits next to Feud, where Wheel is in Host mode)
+- Type each prize and how many you have (+ / − or type the number). **Paste a list** takes one prize per line,
+  e.g. `Sticker pack x 10`, `Free kava shell, 3`, `Keychain 5` (no number = 1). A name already on the list adds to it.
+- Every capsule is equally likely, like a real machine: a prize with 10 left comes up 10× as often as one with 1 left.
+  The % next to each prize is its chance on the next pull. Prizes at 0 are skipped.
+- **Recent pulls** lists who got what. **Put back** undoes a pull (wrong team, accidental tap): the prize goes back in.
+- **Test on TV** plays the animation with a random prize from the list without using anything up.
+- The inventory is saved on its own on the server, so the regular scoreboard autosave can never undo a pull.
+
+**Prize questions (Jeopardy)** — the 🎁 Prize switch in Edit questions works as before. When one is marked **Correct**,
+the TV shows the Correct flash, then the Gachapon screen: the **correct answer stays big across the top**, the machine
+cranks, a capsule drops out, wiggles and pops open with the prize and the team's name (about 6 seconds, then it stays up
+~13 more seconds). The laptop's answer panel says "Shell Shocked pulled: Keychain" with **Show prize again** (same prize,
+nothing else used up) and **Take off TV**. Points added by hand instead? The panel shows **Pull prize for <team>**.
+
+**Bonus pulls (any time) — 🎁 Gachapon on the On TV strip** (Host mode; the number is how many capsules are left)
+- Click it, then click the team (lowest score is listed first). The TV plays the pull over whatever it's showing, with
+  "Bonus Gachapon!" on top instead of an answer. Same random pick, same deduction.
+- The same box has **Show again**, **Put back** for the last pull, **Take prize screen off TV** and **Edit prizes**.
+- Out of prizes: bonus pulls are blocked with a message. A prize question still plays, ending in "Mystery prize! — we're
+  out of capsules, see the host".
+
+**Phone remote** — TV tab: **🎁 Bonus pull for…** → tap the team; Show again / Put back / Take off TV. Jeopardy tab: a prize
+question shows who pulled what, or **Pull prize for <team>**.
+
+Run sheet: "Check the prize inventory" is under Before doors. Tutorials (Jeopardy, Scores & the finale) cover both kinds
+of pull. **Reset for tonight** starts prize questions fresh but keeps the inventory.
+Server actions: `gacha` (GET), `gacha_save`, `gacha_pull`, `gacha_show`, `gacha_hide`, `gacha_return`.

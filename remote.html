@@ -225,9 +225,37 @@ function renderTV(){
   paint("tab-tv", `<div class="card"><div class="lbl">On TV</div><div class="tvgrid">` +
     TV_BTNS.map(b => b.length === 1 ? `<div class="cap">${b[0]}</div>`
       : `<button class="b ${key === b[0] ? "on" : ""}" data-tv="${b[0]}">${b[1]}</button>`).join("") +
-    `</div><div class="note">The leaderboard reveal and scoring stay on the laptop.</div></div>`);
+    `</div><div class="note">The leaderboard reveal and scoring stay on the laptop.</div></div>` + gachaHTML());
 }
-$("tab-tv").onclick = e => { const b = e.target.closest("[data-tv]"); if (b) send({ a: "tv", key: b.dataset.tv }); };
+// 🎁 Gachapon: a bonus prize pull for a team (plays over whatever the TV shows). Tap Pull for… then the team.
+let gPick = false;
+function gachaHTML(){
+  const g = view.gacha;
+  if (!g) return "";
+  const left = g.loaded ? g.left : null;
+  const ts = (view.teams || []).slice().sort((a, b) => (a.score || 0) - (b.score || 0));
+  const last = g.last && !g.last.back ? g.last : null;
+  return `<div class="card"><div class="row"><div class="lbl grow">&#127873; Gachapon</div><span class="note">${left === null ? "" : left + " capsule" + (left === 1 ? "" : "s") + " left"}</span></div>
+    ${left === 0 ? `<div class="err">No prizes left. Add some on the laptop: Build &rarr; Prizes.</div>`
+      : gPick ? `<div class="note">Who gets a pull? (lowest score first)</div><div class="tvgrid">${ts.map(t => `<button class="b" data-gpull="${esc(t.id)}"><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${esc(t.color || "#888")};margin-right:6px"></i>${esc(t.name || "Team")}</button>`).join("")}</div>
+        <button class="b" data-g="cancel">Cancel</button>`
+      : `<button class="b primary" data-g="pick">&#127873; Bonus pull for&hellip;</button>`}
+    ${last ? `<div class="note">Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b></div>
+      <div class="seg"><button class="b" data-g="again">Show again</button><button class="b" data-g="back">Put back</button></div>` : ""}
+    <button class="b" data-g="hide">Take prize screen off TV</button></div>`;
+}
+$("tab-tv").onclick = e => {
+  const b = e.target.closest("[data-tv]"); if (b) { send({ a: "tv", key: b.dataset.tv }); return; }
+  const p = e.target.closest("[data-gpull]");
+  if (p) { gPick = false; send({ a: "gacha", fn: "pull", args: [p.dataset.gpull] }); renderAll(); return; }
+  const g = e.target.closest("[data-g]"); if (!g) return;
+  const k = g.dataset.g;
+  if (k === "pick") gPick = true;
+  else if (k === "cancel") gPick = false;
+  else if (k === "back") { if (confirm("Put this prize back in the machine?")) send({ a: "gacha", fn: "back", args: [] }); }
+  else send({ a: "gacha", fn: k, args: [] });
+  renderAll();
+};
 
 /* ---------- Jeopardy ---------- */
 const teamOf = id => {
@@ -300,7 +328,8 @@ function buzzHTML(j, c){
     const r = c.result, t = r && r.team ? teamOf(r.team) : null;
     return `<div class="side"><span class="state buzzed">Answer on TV</span>
       <div class="first" style="margin-top:6px">${t ? `<i style="background:${esc(t.color)}"></i>${esc(t.name)} got it &mdash; +${(c.value || 0).toLocaleString()}` : (r && r.nobody ? "Nobody knew it" : "The answer is showing")}</div></div>
-      ${c.prize ? `<button class="b" data-j="showPrize">&#127873; ${t ? "Show prize again" : "Show prize screen"}</button>` : ""}
+      ${c.prize ? (c.pulled ? `<div class="note">&#127873; ${esc(c.pulled.team || "They")} pulled: <b>${esc(c.pulled.prize)}</b></div><button class="b" data-j="showPrize">&#127873; Show prize again</button>`
+        : `<button class="b" data-j="showPrize">&#127873; Pull prize${t ? " for " + esc(t.name) : ""}</button>`) : ""}
       <button class="b" data-j="hideAnswer">Hide answer</button>`;
   }
   if (buzz.test) return `<div class="note">The laptop is testing buzzers. Press Done testing there first.</div>`;

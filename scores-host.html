@@ -927,6 +927,12 @@
           </div>
         </div>
         <div class="tvcol">
+          <span class="tvcap">Prizes</span>
+          <div class="tvgrp">
+            <button id="gachaBtn" class="gacha-btn" title="Bonus prize pull for a team">&#127873; Gachapon<span class="gl">&hellip;</span></button>
+          </div>
+        </div>
+        <div class="tvcol">
           <span class="tvcap">Music</span>
           <div class="tvgrp">
             <button data-tv="song" title="The &ldquo;Song N&rdquo; card (playing a clip in Music puts it up automatically)">Song 1</button>
@@ -963,6 +969,7 @@
         <button data-view="jeopardy">Jeopardy</button>
         <button data-view="music">Music</button>
         <button data-view="feud">Feud</button>
+        <button data-view="prizes" class="build-only" title="The gachapon prize inventory">&#127873; Prizes</button>
         <button data-view="wheel" class="on host-only">Wheel</button>
       </div>
     </nav>
@@ -995,6 +1002,10 @@
           <button class="tab" data-ftab="play">3 &middot; Play</button>
         </div>
       </div>
+      <div class="sub" data-for="prizes" hidden>
+        <span class="sub-note">Type tonight's prizes and how many of each. A <b>prize question</b> answered correctly, or the <b>&#127873; Gachapon</b> button on the On TV strip, pulls one at random and takes it off the list.</span>
+        <span class="sub-end"><button class="mbtn" id="gTestBtn" title="Plays the pull animation on the TV with a random prize from the list. Nothing is used up.">Test on TV</button></span>
+      </div>
       <div class="sub" data-for="wheel">
         <span class="sub-note">Spin to pick a team at random. Teams knocked off the wheel are skipped until you press <b>Restore wheel</b> on the right.</span>
       </div>
@@ -1011,6 +1022,8 @@
     <div class="result" id="result"></div>
   </div>
 
+
+  <div class="stage gacha-stage" id="prizeStage" hidden></div>
 
   <div class="stage music-stage" id="musicStage" hidden>
     <div class="music-head">
@@ -1252,6 +1265,7 @@
   <div id="auditList"><div class="audit-empty">No score changes yet.</div></div>
 </aside>
 
+<script src="gacha-host.js" defer></script>
 <script src="host-help.js" defer></script>
 <script type="module" src="buzz-host.js"></script>
 <script type="module" src="remote-host.js"></script>
@@ -1741,7 +1755,8 @@ window.remoteView = function(){
   const v = { tool: musicMode ? "music" : feudMode ? "feud" : jeopMode ? "jeopardy" : "wheel",
     tv: { display: tvDisplay, title: tvTitle, qr: tvQrKind, song: tvSong },
     feudBase: (links.feud || "https://kavafeud.netlify.app").replace(/\/+$/, ""),
-    teams: teams.map(t => ({ id: t.id, name: t.name, color: t.color })) };
+    teams: teams.map(t => ({ id: t.id, name: t.name, color: t.color, score: t.score })) };
+  v.gacha = window.Gacha ? Gacha.remoteView() : null;
   v.jeop = window.jeopRemoteView ? window.jeopRemoteView() : null;
   v.feudTurn = window.feudRemoteView ? window.feudRemoteView() : null;
   const pl = typeof playing !== "undefined" && playing;
@@ -1767,6 +1782,8 @@ window.remoteRun = function(cmd){
     if (!musicMode) setView("music");
     if (cmd.fn === "play") { const s = music.songs[Number(args[0]) - 1]; if (s) playSong(s); }
     else if (cmd.fn === "stop") { if (playing) stopClip(); }
+  } else if (cmd.a === "gacha" && window.Gacha) {
+    Gacha.remoteRun(String(cmd.fn || ""), args);
   } else if (cmd.a === "f") {
     if (!feudMode) setView("feud");
     if (window.FTurn && typeof FTurn[cmd.fn] === "function" && cmd.fn !== "get") FTurn[cmd.fn](...args);
@@ -2070,22 +2087,24 @@ function setView(view) {
   musicStage.hidden = !musicMode;
   feudStage.hidden = view !== "feud";
   feudMode = view === "feud";
+  document.getElementById("prizeStage").hidden = view !== "prizes";
   document.getElementById("jeopStage").hidden = view !== "jeopardy";
   jeopMode = view === "jeopardy";
   viewSwitch.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
   document.querySelectorAll("#subbar .sub").forEach(x => { x.hidden = x.dataset.for !== view; });
-  ["jeopardy", "music", "feud", "wheel"].forEach(v => document.body.classList.toggle("view-" + v, v === view));
+  ["jeopardy", "music", "feud", "wheel", "prizes"].forEach(v => document.body.classList.toggle("view-" + v, v === view));
   try { localStorage.setItem("kavaHostView", view); } catch(e) {}
   if (musicMode) { paintMusicOn(); if (musicOn === "laptop") loadYouTubeAPI(); renderMusic(); }
   if (feudMode) feudOpened();
   if (jeopMode) renderJeopardy();
+  if (view === "prizes" && window.Gacha) Gacha.opened();
   fitTeams();
 }
 viewSwitch.querySelectorAll("button").forEach(b => b.onclick = () => setView(b.dataset.view));
 // belt and braces: if anything (focus, scrolling to a card) nudges the page itself, put it back so the header stays put
 window.addEventListener("scroll", () => { if (innerWidth > 820 && (window.scrollY || window.scrollX)) window.scrollTo(0, 0); });
 // open on the tool used last (once everything on the page is set up)
-window.addEventListener("load", () => { let v = null; try { v = localStorage.getItem("kavaHostView"); } catch(e) {} if (v && v !== "wheel" && ["jeopardy", "music", "feud"].includes(v)) setView(v); });
+window.addEventListener("load", () => { let v = null; try { v = localStorage.getItem("kavaHostView"); } catch(e) {} if (v && v !== "wheel" && ["jeopardy", "music", "feud", "prizes"].includes(v)) setView(v); });
 
 // Control what the TV (scores-board.html) displays: leaderboard or wheel.
 // "song" = the TV's big "Song N" card for the music round (set automatically by ▶).
@@ -2815,6 +2834,7 @@ wheel.onclick = spin;
   window.jeopResetNight = function(){
     jp.used = { r1: [], g1: [] }; jp.board = "r1"; jp.cell = null; jp.cats = 0; jp.stage = "question";
     Object.keys(results).forEach(k => delete results[k]); Object.keys(awarded).forEach(k => delete awarded[k]);
+    Object.keys(jPulls).forEach(k => delete jPulls[k]); if (window.Gacha) Gacha.forgetCells();
     buzzIdle();
     sendJplay({ timer: "stop" });
   };
@@ -3005,20 +3025,35 @@ wheel.onclick = spin;
   const cellKey = () => jp.board + ":" + jp.cell.c + ":" + jp.cell.r;
   const curQ = () => jp.cell ? board().cats[jp.cell.c].qs[jp.cell.r] : null;
   const prizeQ = () => !gambleNow() && !!(curQ() && curQ().prize);
-  function prizeFor(team){ const t = team ? bzTeam(team) : null; return { name: t ? (t.name || "") : "", color: t ? (t.color || "") : "" }; }
-  function revealAnswer(result){
-    results[cellKey()] = result;
-    jp.stage = "answer";
-    // a prize question answered correctly: the TV puts up the Prize screen after the Correct flash
-    sendJplay(result && result.team && prizeQ() ? { prize: prizeFor(result.team) } : undefined);
+  // Prize questions: answered correctly = a gachapon pull (gacha-host.js). The server picks the prize, takes it off the
+  // inventory and the TV plays the pull (with this clue's correct answer on top) after the Correct flash.
+  const jPulls = {};   // cellKey -> tonight's pull for that clue
+  const pullFor = key => { const p = jPulls[key] || (window.Gacha && Gacha.pullForCell(key)); return p && !p.back ? p : null; };
+  const handTeam = () => teams.find(t => awarded[t.id + "@" + jp.board + jp.cell.c + jp.cell.r]);
+  let pulling = false;
+  async function prizePull(teamId, key){
+    const t = teams.find(x => x.id === teamId); if (!t || !window.Gacha || pulling) return;
+    pulling = true;
+    try { const p = await Gacha.pull(t, "jeopardy"); if (p) jPulls[key] = p; } finally { pulling = false; }
+    renderJeopardyBuzz();
   }
-  // show (or show again) the Prize screen for this clue; uses whoever got it right, if anyone
+  async function revealAnswer(result){
+    const key = cellKey();
+    results[key] = result;
+    jp.stage = "answer";
+    const pullIt = result && result.team && prizeQ() && !pullFor(key);
+    await sendJplay();   // the answer is up (the pull reads it from the server)
+    if (pullIt && jp.cell && cellKey() === key) await prizePull(result.team, key);
+  }
+  // the prize button: shows this clue's pull again, or pulls for whoever got the points (by buzzer or by hand)
   function showPrize(){
-    if (!jp.cell || jp.stage !== "answer" || !prizeQ()) return;
-    const r = results[cellKey()];
-    // no buzz winner (points added by hand)? use the team that was given this clue's points
-    const hand = !(r && r.team) && teams.find(t => awarded[t.id + "@" + jp.board + jp.cell.c + jp.cell.r]);
-    sendJplay({ prize: prizeFor(r && r.team ? r.team : (hand ? hand.id : null)) });
+    if (!jp.cell || jp.stage !== "answer" || !prizeQ() || !window.Gacha) return;
+    const key = cellKey(), done = pullFor(key);
+    if (done) { Gacha.show(done.id); return; }
+    const r = results[key], hand = !(r && r.team) && handTeam();
+    const tid = r && r.team ? r.team : (hand ? hand.id : null);
+    if (tid) prizePull(tid, key);
+    else Gacha.openPicker($("bzPrize"), { src: "jeopardy", title: "Prize question: who got it?", onPull: p => { jPulls[key] = p; renderJeopardyBuzz(); } });
   }
   window.jShowPrize = showPrize;
   function renderJeopardyBuzz(){
@@ -3030,7 +3065,7 @@ wheel.onclick = spin;
       const r = results[cellKey()], t = r && r.team ? bzTeam(r.team) : null;
       h = `<div class="bz-box bz-done"><div class="bz-head"><span class="bz-state buzzed">Answer on TV</span>
           <span class="bz-first">${t ? `<i style="background:${escHTML(t.color)}"></i>${escHTML(t.name || "Team")} got it &mdash; +${v.toLocaleString()}` : (r && r.nobody ? "Nobody knew it" : "The answer is showing")}</span></div>
-        ${prizeQ() ? `<div class="jp-row jp-prizerow"><span class="jp-pzlbl">&#127873; Prize question${t ? " &mdash; Prize screen went up on the TV" : ""}</span><button class="mbtn" id="bzPrize">&#127873; ${t ? "Show prize again" : "Show prize screen"}</button></div>` : ""}
+        ${prizeQ() ? prizeRowHTML(t) : ""}
         <div class="bz-note">Press <b>Done</b> to go back to the board.</div></div>`;
     } else if (!B || !B.isOn()) {
       h = `<div class="bz-note">Phone buzzers aren't connected (Buzzers bar at the top). Use Show answer and add points by hand below.</div>`;
@@ -3073,6 +3108,16 @@ wheel.onclick = spin;
     on("bzNobody", doNobody);
     on("bzRight", doCorrect);
     on("bzPrize", showPrize);
+    on("bzPrizeHide", () => window.Gacha && Gacha.hide());
+  }
+  function prizeRowHTML(t){
+    const p = pullFor(cellKey()), hand = !t && handTeam(), who = t || hand;
+    if (p) return `<div class="jp-row jp-prizerow"><span class="jp-pzlbl">&#127873; ${escHTML(p.team || "They")} pulled: ${escHTML(p.prize)}</span>
+      <button class="mbtn" id="bzPrize" title="Puts the same prize back up on the TV (nothing else is used up)">Show prize again</button>
+      <button class="mbtn" id="bzPrizeHide">Take off TV</button></div>`;
+    if (pulling) return `<div class="jp-row jp-prizerow"><span class="jp-pzlbl">&#127873; Pulling a prize&hellip;</span></div>`;
+    return `<div class="jp-row jp-prizerow"><span class="jp-pzlbl">&#127873; Prize question</span>
+      <button class="mbtn" id="bzPrize" title="Pulls a gachapon prize for ${who ? escHTML(who.name || "the team") : "the team you pick"} and plays it on the TV">&#127873; Pull prize${who ? " for " + escHTML(who.name || "team") : "&hellip;"}</button></div>`;
   }
   function doNobody(){ if (!jp.cell || gambleNow()) return; if (window.Buzz && Buzz.isOn()) Buzz.close(); revealAnswer({ nobody: true }); }
   function doCorrect(){
@@ -3542,7 +3587,8 @@ wheel.onclick = spin;
       v.cell = { c: jp.cell.c, r: jp.cell.r, cat: B.cats[jp.cell.c].name || "", value: B.values ? B.values[jp.cell.r] : null,
         clue: sideSum(q.clue), resp: sideSum(q.resp), result: results[cellKey()] || null,
         clip: tvSide && tvSide.type === "media" && tvSide.src ? { who: tvSide === q.resp ? "answer" : "clue", show: tvSide.show !== false } : null,
-        mediaCmd: jp.media ? jp.media.cmd : null, prize: !gambleNow() && !!q.prize };
+        mediaCmd: jp.media ? jp.media.cmd : null, prize: !gambleNow() && !!q.prize,
+        pulled: (() => { const p = !gambleNow() && q.prize ? pullFor(cellKey()) : null; return p ? { team: p.team, prize: p.prize } : null; })() };
     }
     return v;
   };

@@ -9,6 +9,7 @@
 //                      &view=tv = the slim version the TV polls every ~1.2 s
 //   save          POST teams + audit + music + links + feud + jeopardy (full replace, from the host page)
 //   display, musicplay, jplay, spin, award_points, media_put / media, jlib_* — see each case below.
+//   gacha (GET), gacha_save, gacha_pull, gacha_show, gacha_hide, gacha_return — the Gachapon prize machine.
 // Teams carry a stable id so other tools (phone buzzers, the Feud site) can refer to the same team.
 
 import { getStore } from "@netlify/blobs";
@@ -230,6 +231,50 @@ function jeopardyTV(s) {
   return out;
 }
 
+// ---------- Gachapon (prize inventory) ----------
+// Kept in its own blob ("gacha") so the host page's regular full-state save can never overwrite a deduction.
+// { prizes:[{ id, name, qty }], log:[{ id, at, teamId, team, color, prize, prizeId, src:"jeopardy"|"bonus", cell, back }] }
+// The pull the TV shows lives in the main state as state.gacha (see the gacha_pull case).
+const GACHA_KEY = "gacha";
+const GACHA_MAX = 60, GACHA_LOG = 60;
+async function loadGacha(){
+  const g = await store().get(GACHA_KEY, { type: "json" });
+  return { prizes: Array.isArray(g && g.prizes) ? g.prizes : [], log: Array.isArray(g && g.log) ? g.log : [] };
+}
+async function saveGacha(g){ g.updated = Date.now(); await store().setJSON(GACHA_KEY, g); return g; }
+const newGachaId = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function cleanPrizes(list){
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).slice(0, GACHA_MAX).map(p => {
+    let id = (p && p.id ? safeKey(p.id) : "") || newGachaId("p");
+    if (seen.has(id)) id = newGachaId("p");
+    seen.add(id);
+    return { id, name: (p && p.name != null ? String(p.name) : "").trim().slice(0, 80), qty: Math.max(0, Math.min(999, Math.round(Number(p && p.qty) || 0))) };
+  }).filter(p => p.name);
+}
+// Every capsule left is equally likely (like a real machine): a prize with 6 left comes up 6x as often as one with 1 left.
+function pickPrize(prizes){
+  const total = prizes.reduce((n, p) => n + Math.max(0, p.qty), 0);
+  if (total <= 0) return null;
+  let r = Math.random() * total;
+  for (const p of prizes) { if (p.qty <= 0) continue; r -= p.qty; if (r < 0) return p; }
+  return prizes.filter(p => p.qty > 0).pop() || null;
+}
+const gachaLeft = g => g.prizes.reduce((n, p) => n + Math.max(0, p.qty), 0);
+function cleanGachaTeam(t){
+  const c = String((t && t.color) || "");
+  return { id: t && t.id ? safeKey(t.id) : "", name: (t && t.name != null ? String(t.name) : "").slice(0, 40), color: /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "" };
+}
+// The correct response of the Jeopardy clue that's open with its answer showing (for the TV's answer card)
+function openAnswer(s){
+  const p = s.jplay;
+  if (!p || !p.cell || p.stage !== "answer" || !JBOARDS.includes(p.board) || isGamble(p.board)) return null;
+  const j = (s.jeopardy && s.jeopardy.boards && s.jeopardy.boards.g1) ? s.jeopardy : cleanJeopardy(s.jeopardy || {});
+  const b = j.boards[p.board], c = b && b.cats[p.cell.c], q = c && c.qs[p.cell.r];
+  if (!q) return null;
+  return { resp: q.resp, cat: c.name || "", value: b.values ? b.values[p.cell.r] : null, cell: p.board + ":" + p.cell.c + ":" + p.cell.r };
+}
+
 export default async (req) => {
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || "status";
@@ -250,14 +295,20 @@ export default async (req) => {
       if (url.searchParams.get("view") === "tv") {
         return json({ teams: (s.teams || []).map(t => ({ id: t.id, name: t.name, score: t.score, color: t.color, out: !!t.out })),
           display: s.display || "leaderboard", spin: s.spin || null, song: s.song || null, qr: s.qr || null, title: s.title || null,
-          reveal: s.reveal || null, links: { feud: (s.links && s.links.feud) || "" }, jeopardyTV: jeopardyTV(s), now: Date.now() });
+          reveal: s.reveal || null, links: { feud: (s.links && s.links.feud) || "" }, jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, now: Date.now() });
       }
       const out = { teams: s.teams || [], display: s.display || "leaderboard", spin: s.spin || null, audit: s.audit || [], music: s.music || null, song: s.song || null,
         qr: s.qr || null, title: s.title || null, reveal: s.reveal || null, links: s.links || null, feud: s.feud || null,
-        jeopardyTV: jeopardyTV(s), now: Date.now(), updated: s.updated || 0 };
+        jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, now: Date.now(), updated: s.updated || 0 };
       // the host page asks for the full question set (with answers); the TV never does
       if (url.searchParams.get("host") === "1") { out.jeopardy = (s.jeopardy && s.jeopardy.boards && s.jeopardy.boards.g1) ? s.jeopardy : cleanJeopardy(s.jeopardy || {}); out.jplay = s.jplay || blankJplay(); }
       return json(out);
+    }
+
+    if (action === "gacha") {
+      // the prize inventory + recent pulls (host page and phone remote)
+      const g = await loadGacha();
+      return json({ prizes: g.prizes, log: g.log, left: gachaLeft(g) });
     }
 
     if (action === "jlib_list") {
@@ -483,6 +534,66 @@ export default async (req) => {
         await libStore().setJSON("index", idx.filter(e => e.id !== id));
         await libStore().delete(id);
         return json({ ok: true });
+      }
+
+      case "gacha_save": {
+        // Edit the prize list: { prizes:[{ id, name, qty }] } replaces it (the pull log stays)
+        const g = await loadGacha();
+        g.prizes = cleanPrizes(body.prizes);
+        await saveGacha(g);
+        return json({ ok: true, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+      }
+      case "gacha_pull": {
+        // Pull a capsule for a team: picks a prize at random, takes one off the inventory and puts the pull on the TV.
+        // { team:{ id, name, color }, src:"jeopardy"|"bonus", preview:true (Build mode test: nothing is used up) }
+        // src "jeopardy" adds the open clue's correct response so the TV can show it with the pull.
+        const g = await loadGacha();
+        const preview = body.preview === true;
+        const src = body.src === "jeopardy" ? "jeopardy" : "bonus";
+        const team = cleanGachaTeam(body.team);
+        const ans = src === "jeopardy" ? openAnswer(state) : null;
+        const prize = pickPrize(g.prizes);
+        if (!prize && src === "bonus" && !preview) return json({ error: "No prizes left", empty: true, prizes: g.prizes, log: g.log, left: 0 }, 409);
+        const pull = { id: newGachaId("g"), at: Date.now(), teamId: team.id, team: team.name, color: team.color,
+          prize: prize ? prize.name : "", prizeId: prize ? prize.id : "", src, cell: ans ? ans.cell : "", back: false };
+        if (prize && !preview) {
+          prize.qty -= 1;
+          g.log.unshift(pull);
+          if (g.log.length > GACHA_LOG) g.log.length = GACHA_LOG;
+          await saveGacha(g);
+        }
+        state.gacha = { id: pull.id, show: newGachaId("s"), at: Date.now(), team: team.name, color: team.color, prize: pull.prize,
+          empty: !prize, src, preview, left: gachaLeft(g),
+          answer: ans ? ans.resp : null, cat: ans ? ans.cat : "", value: ans ? ans.value : null };
+        await save(state);
+        return json({ ok: true, pull, empty: !prize, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+      }
+      case "gacha_show": {
+        // Put the latest pull back up on the TV (same prize, nothing used up): { id }
+        if (!state.gacha || (body.id && body.id !== state.gacha.id)) return json({ error: "That pull isn't the latest one" }, 404);
+        state.gacha.show = newGachaId("s"); state.gacha.at = Date.now(); state.gacha.hidden = false; state.gacha.again = true;
+        await save(state);
+        return json({ ok: true, gacha: state.gacha });
+      }
+      case "gacha_hide": {
+        // Take the prize screen off the TV
+        if (state.gacha) { state.gacha.hidden = true; await save(state); }
+        return json({ ok: true });
+      }
+      case "gacha_return": {
+        // Undo a pull (wrong team, mistake): the capsule goes back into the inventory. { id }
+        const g = await loadGacha();
+        const e = g.log.find(x => x.id === body.id);
+        if (!e) return json({ error: "Pull not found" }, 404);
+        if (!e.back) {
+          e.back = true;
+          const p = g.prizes.find(x => x.id === e.prizeId) || g.prizes.find(x => x.name === e.prize);
+          if (p) p.qty = Math.min(999, p.qty + 1);
+          else if (e.prize && g.prizes.length < GACHA_MAX) g.prizes.push({ id: e.prizeId || newGachaId("p"), name: e.prize, qty: 1 });
+          await saveGacha(g);
+          if (state.gacha && state.gacha.id === e.id) { state.gacha.hidden = true; await save(state); }
+        }
+        return json({ ok: true, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
       }
 
       default:

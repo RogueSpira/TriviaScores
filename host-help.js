@@ -92,11 +92,13 @@
       if (v === "wheel") {
         // the Wheel has nothing to build: go to the tool used last (or Jeopardy)
         const last = store.get("kavaHostView");
-        origSetView(["jeopardy", "music", "feud"].includes(last) ? last : "jeopardy"); return applyMode();
+        origSetView(["jeopardy", "music", "feud", "prizes"].includes(last) ? last : "jeopardy"); return applyMode();
       }
       if (v === "jeopardy" && (!jt || jt.dataset.jtab === "play")) click('#jpTabs [data-jtab="edit"]');
       if (v === "music" && !musicEditing()) click("#editSongsBtn");
     } else {
+      // the prize inventory is a Build thing (Host pulls prizes from the 🎁 Gachapon button on the On TV strip)
+      if (v === "prizes") { origSetView("jeopardy"); return applyMode(); }
       if (v === "jeopardy" && jt && jt.dataset.jtab !== "play") click('#jpTabs [data-jtab="play"]');
       if (musicEditing()) click("#editSongsBtn");
     }
@@ -142,7 +144,8 @@
       ["#jpGrid", "Pick a question", "When a team picks, click that value. The question goes up on the TV, and this board steps aside so the controls sit at the top."],
       [N, "Buzzing in", "Read the question, then press the big <b>Open buzzers</b>. You'll see who buzzed first and their countdown.<br><br><b>Correct</b> adds their points and shows the answer. <b>Wrong</b> locks them out and reopens for everyone else. <b>Nobody knows</b> just shows the answer. Then press <b>Done</b>."],
       [N, "Pictures and clips", "For a song or video clip, use <b>Play / Pause / Restart</b> in the question panel. The sound comes from this laptop, so connect it to the Bluetooth speaker."],
-      [N, "Prize questions", "Questions marked &#127873; earn a gachapon prize. When one is marked <b>Correct</b>, the TV shows a Prize screen for that team."],
+      [N, "Prize questions", "Questions marked &#127873; earn a gachapon prize. When one is marked <b>Correct</b>, the TV shows the correct answer and plays a gachapon pull: a random prize from the inventory is taken off the list and shown with the team's name. Hand them that prize."],
+      ["#gachaBtn", "Bonus prizes", "Want to give a prize any time (lowest score, a great moment)? <b>&#127873; Gachapon</b> on the On TV strip: pick the team and the TV plays a pull. The number shows how many capsules are left. A mistake? <b>Put back</b> returns the prize."],
       ["#jpResetUsed", "Start the board over", "Only if you need it: <b>Reset board</b> makes every question unused again."]
     ]},
     gambling: { name: "Gambling", steps: [
@@ -169,6 +172,7 @@
     finale: { name: "Scores & the finale", steps: [
       ["#tvBar [data-tv=leaderboard]", "Leaderboard", "Shows the standings on the TV any time."],
       ["#tvBar [data-tv=reveal]", "The big reveal", "End of the night: every team starts hidden. Press <b>Reveal last place</b> again and again to count up to 1st."],
+      ["#gachaBtn", "Bonus prize pull", "<b>&#127873; Gachapon</b> gives any team a random prize from the inventory, with the pull animation on the TV."],
       ["#newNightBtn", "Next week", "<b>New night</b> clears all teams for a fresh start. <b>Reset for tonight</b> only hides the boards and keeps the teams."]
     ]}
   };
@@ -251,6 +255,7 @@
       ["newnight", "New teams? Start a new night", "If last week's teams are still listed, <b>New night</b> clears them (with phone buzzers, teams re-join with the QR).", () => click("#newNightBtn"), "finale"],
       ["soon", "Starting Soon on the TV", "While people arrive.", () => go.tv("title:soon"), "start"],
       ["join", "Join QR on the TV", "Teams scan, type a team name and appear on the right.", () => go.tv("qr:join"), "start"],
+      ["prizes", "Check the prize inventory", "The number on <b>&#127873; Gachapon</b> (On TV strip) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"],
       ["load", "Pick tonight's Jeopardy board", "Choose it in <b>Tonight's board</b> at the top of Jeopardy.", () => { go.view("jeopardy"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "jeopardy"]
     ]},
     { sec: "Jeopardy", steps: [
