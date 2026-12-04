@@ -412,7 +412,8 @@ nothing else used up). Points added by hand instead? The panel shows **Pull priz
 - **🎁 Free** — a free pull for that team (lowest score, a great moment…). The TV plays the pull over whatever it's showing,
   with "Bonus Gachapon!" on top.
 - **🎁 −500** — the team buys a pull: the price comes off its score right away (Score history: "gachapon"), then the TV
-  plays the pull with the math across the top: "<team> bought a pull — 1,200 − 500 = 700 pts" (the new total counts down). Greyed out when the team doesn't have enough points.
+  plays the pull. Across the top, in the Jeopardy point-value font (no box): the team's total floats in, a red "−500"
+  flies in and hits it, the total shakes and counts down, then the new total pops in. Greyed out when the team doesn't have enough points.
 - The price is set in **Build → Prizes → Price to buy a pull** (default 500).
 - **🎁 Prizes** (team panel toolbar, where Bids on/off was) shows how many capsules are left. Click it for the last pull:
   **Show again**, **Put back** (a bought pull gets its points back: "prize refund" in Score history), **Edit prizes**.

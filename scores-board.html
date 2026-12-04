@@ -206,18 +206,27 @@
   #gacha .g-anstxt { font-family:var(--round); font-weight:700; line-height:1.05; text-align:center; font-size:var(--afs, 8vh); overflow-wrap:anywhere; }
   #gacha .g-ansrow { display:flex; align-items:center; gap:2vw; }
   #gacha .g-ansrow img { max-height:15vh; max-width:30vw; border-radius:1.4vh; border:.4vh solid var(--ink); }
-  /* bought pull: 1,200 − 500 = 700 */
-  #gacha .g-math { display:flex; flex-direction:column; align-items:center; gap:.6vh; background:var(--cream); color:var(--ink); border:.7vh solid var(--ink); border-radius:3vh;
-    padding:1.4vh 3.4vw 1.8vh; box-shadow:1.2vh 1.2vh 0 var(--orange), 1.8vh 1.8vh 0 var(--ink); animation: vpop .5s cubic-bezier(.2,1.6,.4,1); }
-  #gacha .g-mteam { display:flex; align-items:center; gap:1vw; font-family:var(--body); font-weight:700; font-size:2.8vh; letter-spacing:.3vh; text-transform:uppercase; color:var(--orange); }
-  #gacha .g-mteam i { width:2.8vh; height:2.8vh; border-radius:50%; border:.35vh solid var(--ink); }
-  #gacha .g-mrow { display:flex; align-items:baseline; gap:1.6vw; font-family:var(--round); font-weight:700; font-size:9vh; line-height:1; font-variant-numeric:tabular-nums; }
-  #gacha .g-mm { color:#d8352a; opacity:0; animation: gmin .45s .5s cubic-bezier(.2,1.5,.4,1) forwards; }
-  #gacha .g-me, #gacha .g-ma, #gacha .g-mp { opacity:0; animation: gmin .4s 1.1s ease-out forwards; }
-  #gacha .g-ma { color:var(--leaf); min-width:3ch; text-align:right; }
-  #gacha .g-mp { font-size:4vh; color:var(--leaf); }
-  #gacha.again .g-mm, #gacha.again .g-me, #gacha.again .g-ma, #gacha.again .g-mp { animation:none; opacity:1; }
-  @keyframes gmin { from { opacity:0; transform:translateX(-2vw) scale(.7); } to { opacity:1; transform:none; } }
+  /* bought pull: the team's total floats in, a red "−500" hits it, it ticks down to the new total.
+     Same type as the Jeopardy point values (Shrikhand, orange, gold shadow), no box. */
+  #gacha .g-pts { display:flex; flex-direction:column; align-items:center; gap:.4vh; }
+  #gacha .g-pteam { display:flex; align-items:center; gap:1vw; font-family:var(--round); font-weight:700; font-size:3.4vh; letter-spacing:.35vh; text-transform:uppercase;
+    color:var(--cream); -webkit-text-stroke:.2vh var(--ink); paint-order:stroke fill; opacity:0; animation: gfloat .6s .15s cubic-bezier(.2,1.3,.4,1) forwards; }
+  #gacha .g-pteam i { width:3vh; height:3vh; border-radius:50%; border:.35vh solid var(--ink); }
+  #gacha .g-pnum { position:relative; display:inline-block; }
+  #gacha .g-pv { display:inline-block; font-family:var(--groovy); font-size:17vh; line-height:1.05; color:var(--orange); -webkit-text-stroke:.55vh var(--ink); paint-order:stroke fill;
+    text-shadow:1vh 1vh 0 var(--sun); font-variant-numeric:tabular-nums; opacity:0; animation: gfloat .7s .3s cubic-bezier(.2,1.3,.4,1) forwards; }
+  #gacha .g-pv.hit { animation: ghit .55s ease-in-out; color:#d8352a; opacity:1; }
+  #gacha .g-pv.done { animation: gdone .5s cubic-bezier(.2,1.6,.4,1); opacity:1; }
+  #gacha .g-pminus { position:absolute; left:100%; top:50%; margin-left:2vw; white-space:nowrap; font-family:var(--groovy); font-size:12vh; line-height:1; color:#e5241b;
+    -webkit-text-stroke:.45vh var(--ink); paint-order:stroke fill; text-shadow:.8vh .8vh 0 var(--ink); opacity:0; transform:translate(30vw, -50%) scale(1.8);
+    animation: gminus-in .55s 1.2s cubic-bezier(.3,1.2,.5,1) forwards, gminus-out .9s 2.1s ease-in forwards; }
+  #gacha.again .g-pteam, #gacha.again .g-pv { animation:none; opacity:1; }
+  #gacha.again .g-pminus { display:none; }
+  @keyframes gfloat { from { opacity:0; transform:translateY(7vh) scale(.85); } to { opacity:1; transform:none; } }
+  @keyframes gminus-in { from { opacity:0; transform:translate(30vw, -50%) scale(1.8) rotate(12deg); } to { opacity:1; transform:translate(0, -50%) scale(1) rotate(0); } }
+  @keyframes gminus-out { from { opacity:1; transform:translate(0, -50%); } to { opacity:0; transform:translate(-6vw, -150%) scale(.6); } }
+  @keyframes ghit { 0%,100% { transform:none; } 20% { transform:translateX(-1.6vw) rotate(-4deg); } 40% { transform:translateX(1.4vw) rotate(3deg); } 60% { transform:translateX(-1vw); } 80% { transform:translateX(.6vw); } }
+  @keyframes gdone { from { transform:scale(1.35); } to { transform:scale(1); } }
   #gacha .g-bonus { font-family:var(--groovy); font-size:12vh; line-height:1; color:var(--sun); -webkit-text-stroke:.45vh var(--ink); paint-order:stroke fill; text-shadow:.9vh .9vh 0 var(--ink);
     animation: vpop .5s cubic-bezier(.2,1.6,.4,1); }
   #gacha .g-bsub { font-family:var(--body); font-weight:700; font-size:3vh; letter-spacing:.3vh; text-transform:uppercase; color:var(--cream); }
@@ -940,23 +949,27 @@ function gachaAnswerHTML(g){
   const meta = [g.cat, g.value ? Number(g.value).toLocaleString() : ""].filter(Boolean).map(escapeHtml).join(" · ");
   return `<div class="g-ans"><div class="g-anslbl"><b>✓</b>Correct answer${meta ? " · " + meta : ""}</div>${body}</div>`;
 }
-// A bought pull: the team's points before, minus the price, = what they have now (counts down on screen)
+// A bought pull: the team's total floats in, a red "−500" flies in and hits it, then it ticks down to the new total
 function gachaMathHTML(g){
-  const n = v => Number(v || 0).toLocaleString();
-  return `<div class="g-math"><div class="g-mteam"><i style="background:${escapeHtml(g.color || "#F36F03")}"></i>${escapeHtml(g.team || "A team")} bought a pull</div>
-    <div class="g-mrow"><span class="g-mb">${n(g.before)}</span><span class="g-mm">&minus;&thinsp;${n(g.paid)}</span><span class="g-me">=</span><span class="g-ma" data-from="${Number(g.before) || 0}" data-to="${Number(g.after) || 0}">${n(g.before)}</span><span class="g-mp">pts</span></div></div>`;
+  return `<div class="g-pts"><div class="g-pteam"><i style="background:${escapeHtml(g.color || "#F36F03")}"></i>${escapeHtml(g.team || "A team")} bought a pull</div>
+    <div class="g-pnum"><span class="g-pv" data-from="${Number(g.before) || 0}" data-to="${Number(g.after) || 0}">${Number(g.before || 0).toLocaleString()}</span><span class="g-pminus">&minus;${Number(g.paid || 0).toLocaleString()}</span></div></div>`;
 }
-// the new total ticks down from the old one
 function runMath(el){
-  const a = el.querySelector(".g-ma"); if (!a) return;
-  const from = Number(a.dataset.from), to = Number(a.dataset.to), t0 = performance.now(), dur = 900;
-  sfx((ac, t) => { for (let i = 0; i < 8; i++) tone(ac, t + i * .1, 1300 - i * 60, .04, "square", .07); });
-  const step = now => {
-    const k = Math.min(1, (now - t0) / dur), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-    a.textContent = v.toLocaleString();
-    if (k < 1 && document.body.contains(a)) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  const v = el.querySelector(".g-pv"); if (!v) return;
+  const from = Number(v.dataset.from), to = Number(v.dataset.to);
+  // 1.75 s: the minus lands, the total shakes and goes red, then counts down; 2.9 s: the new total pops
+  gAt(1750, () => {
+    v.classList.add("hit"); thunk();
+    const t0 = performance.now(), dur = 950;
+    sfx((ac, t) => { for (let i = 0; i < 9; i++) tone(ac, t + .1 + i * .1, 1300 - i * 60, .04, "square", .07); });
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      v.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))).toLocaleString();
+      if (k < 1 && document.body.contains(v)) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  gAt(2900, () => { v.textContent = to.toLocaleString(); v.classList.remove("hit"); v.classList.add("done"); pop(); });
 }
 const fitSize = (text, steps) => { const n = String(text || "").length; for (const [max, size] of steps) if (n <= max) return size; return steps[steps.length - 1][1]; };
 function runGacha(g){
@@ -995,8 +1008,8 @@ function runGacha(g){
   el.style.setProperty("--dx", Math.round(ch.left + ch.width / 2 - (cp.left + cp.width / 2)) + "px");
   el.style.setProperty("--dy", Math.round(ch.top + ch.height / 2 - (cp.top + cp.height / 2)) + "px");
   const phase = c => { el.className = c; };
-  if (again) { phase("again open"); const ma = el.querySelector(".g-ma"); if (ma) ma.textContent = Number(ma.dataset.to).toLocaleString(); fanfare(); gAt(10000, hideGacha); return; }
-  if (el.querySelector(".g-math")) gAt(1300, () => runMath(el));
+  if (again) { phase("again open"); const pv = el.querySelector(".g-pv"); if (pv) pv.textContent = Number(pv.dataset.to).toLocaleString(); fanfare(); gAt(10000, hideGacha); return; }
+  if (el.querySelector(".g-pv")) runMath(el);
   gAt(500, () => { phase("crank"); crankSound(); });
   gAt(2600, () => { phase("drop"); thunk(); });
   gAt(3850, () => { phase("wiggle"); suspense(); });
