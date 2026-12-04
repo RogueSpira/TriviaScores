@@ -43,6 +43,7 @@ export function connectBuzz(){
       ts: D.serverTimestamp,
       watch(p, cb){ return D.onValue(ref(p), s => cb(s.val()), err => console.warn("buzz watch", p, err && err.message)); },
       set: (p, v) => D.set(ref(p), v),
+      get: p => D.get(ref(p)).then(s => s.val()),
       update: (p, v) => D.update(ref(p), v),
       remove: p => D.remove(ref(p)),
       onDisconnectRemove: p => D.onDisconnect(ref(p)).remove(),
@@ -61,10 +62,13 @@ export function buzzOrder(roundBuzzes){
     .map(([team, b]) => ({ team, at: Number(b && b.at) || 0 }))
     .sort((a, b) => a.at - b.at || (a.team < b.team ? -1 : 1));
 }
-// Buzzes only ever get added within a round: keep every buzz we've seen (with its first time) so a buzz can
-// never drop off a screen, whatever the network does. seen = {} per round, b = the latest snapshot.
+// Buzzes only ever get added within a round: keep every buzz we've seen so a buzz can never drop off a screen,
+// whatever the network does. seen = {} per round, b = the latest snapshot.
+// The time is always taken from the latest snapshot: a phone first sees its own buzz with a time it guessed
+// locally, and the server's real time replaces that guess once it arrives (otherwise the phone could think
+// it was first when it wasn't).
 export function mergeBuzzes(seen, b){
-  Object.entries(b || {}).forEach(([team, v]) => { if (!seen[team] && v && v.at) seen[team] = { at: Number(v.at) }; });
+  Object.entries(b || {}).forEach(([team, v]) => { if (v && v.at) seen[team] = { at: Number(v.at) }; });
   return seen;
 }
 export const newRoundId = (prefix = "r") => prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

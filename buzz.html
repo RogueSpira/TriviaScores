@@ -107,6 +107,10 @@ const store = { get(k){ try { return localStorage.getItem(k); } catch(e) { retur
 let fb, myTeam = store.get("kavaBuzzTeam"), teams = {}, buzz = {}, roundBuzzes = {}, isConnected = false;
 let roundUnsub = null, watchedRound = null, earlyUntil = 0, earlyTimer = null, pressedRound = null, presenceFor = null;
 let lastFirstKey = "", lastVerdictSeen = null;
+// The round this phone's buzz is still on its way to the server for. Until the server confirms it, the phone
+// only has its own guess of the buzz time and hasn't heard about faster teams yet, so it shows "Sent…" and
+// doesn't count itself in the order.
+let pendingRound = null;
 // Tapping again while still locked from an early tap = spamming: this phone is locked for 5 seconds.
 // (Kept in storage so refreshing the page doesn't get around it.)
 const SPAM_MS = 5000;
@@ -241,9 +245,22 @@ function press(e){
   pressedRound = buzz.round;
   try { navigator.vibrate && navigator.vibrate(60); } catch(err) {}
   render();
-  const r = buzz.round;
-  // only free the button again if the buzz really didn't land (never after it's in)
-  fb.set(`game/buzzes/${r}/${myTeam}`, { at: fb.ts() }).catch(() => { if (!roundBuzzes[myTeam] && buzz.round === r) pressedRound = null; render(); });
+  const r = buzz.round, me = myTeam;
+  pendingRound = r;
+  fb.set(`game/buzzes/${r}/${me}`, { at: fb.ts() })
+    .then(async () => {
+      // confirmed: pick up the server's real time for this buzz (and every buzz that beat it) before showing a place
+      try { const b = await fb.get("game/buzzes/" + r); if (watchedRound === r) mergeBuzzes(roundBuzzes, b); } catch(e) {}
+      if (pendingRound === r) pendingRound = null;
+      render();
+    })
+    .catch(() => {
+      // the server turned the buzz down (buzzers closed, locked out…): drop the local guess and free the button
+      if (pendingRound === r) pendingRound = null;
+      if (watchedRound === r) delete roundBuzzes[me];
+      if (buzz.round === r) pressedRound = null;
+      render();
+    });
 }
 // redraw the countdown while locked for spamming
 function tickSpam(){
@@ -261,7 +278,8 @@ function render(){
   $("myName").textContent = t.name; $("myColor").style.background = t.color || "#F36F03";
   $("connState").textContent = isConnected ? "Connected" : "Reconnecting…";
   $("connState").classList.toggle("off", !isConnected);
-  const order = buzzOrder(roundBuzzes);
+  // my own buzz only counts once the server has confirmed it (see pendingRound)
+  const order = buzzOrder(roundBuzzes).filter(b => !(b.team === myTeam && pendingRound && pendingRound === watchedRound));
   const place = order.findIndex(b => b.team === myTeam);
   const first = order[0] && teams[order[0].team] ? teams[order[0].team].name : (order[0] ? "Another team" : "");
   const locked = buzz.locked && buzz.locked[myTeam];

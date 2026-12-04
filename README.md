@@ -379,3 +379,13 @@ Top to bottom, the laptop header now reads in one direction:
   sideways instead of wrapping, and under 820px wide everything stacks and the page scrolls.
 - The phone remote switches the laptop to Host mode if it was left in Build.
 
+
+## Buzzer fix (Dec 4) — "You buzzed in first" when they weren't
+- Cause: the phone showed its own buzz the instant it was tapped, using a time the phone guessed for itself, before
+  it had heard about faster teams. The "keep every buzz" safety net then kept that guess forever instead of the
+  server's real time, so the phone could say "First!" while the laptop and TV (correctly) showed another team.
+  If the server turned a buzz down (buzzers just closed, team locked), the phone could also keep a buzz that
+  never counted.
+- Fix: the phone shows **Sent…** until the server confirms the buzz (usually a fraction of a second), then shows its
+  real place using the server's times. A turned-down buzz is dropped and the button frees up. Every screen now keeps
+  the server's time for each buzz. Laptop, TV and phone remote behave the same as before.
