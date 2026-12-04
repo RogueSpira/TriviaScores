@@ -1,6 +1,7 @@
 // gacha-host.js — the Gachapon prize machine on the laptop.
 //   * Build → Prizes: the prize inventory (name + how many), a paste-a-list box, and the recent pulls (with Put back)
-//   * Host: the 🎁 Gachapon button on the On TV strip pulls a bonus prize for a team (lowest score, a great moment…)
+//   * Host: each team has 🎁 Free (a free pull) and 🎁 Buy (spends the set number of points, then pulls).
+//     🎁 Prizes in the team panel's toolbar shows how many are left and the last pull (Show again / Put back / Off TV).
 //   * Jeopardy prize questions call Gacha.pull(team, "jeopardy") when they're answered correctly (scores-host.html)
 // The server picks the prize at random, takes it off the inventory and puts the pull on the TV (scores.mjs, gacha_*).
 (function () {
@@ -8,7 +9,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
   const say = m => { if (typeof toast === "function") toast(m); };
-  const G = { prizes: [], log: [], left: 0, loaded: false, latest: null };
+  const G = { prizes: [], log: [], left: 0, cost: 500, loaded: false, latest: null };
   const newId = () => "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const fmtT = ts => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const leftOf = list => list.reduce((n, p) => n + Math.max(0, Number(p.qty) || 0), 0);
@@ -45,6 +46,8 @@
   .g-paste summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--accent); }
   .g-paste textarea { width: 100%; min-height: 110px; margin-top: 8px; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 14px/1.4 inherit; font-family: inherit; resize: vertical; }
   .g-paste .row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+  .g-cost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 700; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .g-cost input { width: 100px; text-align: center; font-weight: 800; }
   .g-hint, .g-note { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
   .g-note b { color: var(--ink); }
   .g-log { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
@@ -58,9 +61,9 @@
   .g-ls { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
   .g-lrow .mbtn { padding: 5px 9px; font-size: 12px; }
   /* On TV strip button + picker */
-  .tvgrp button.gacha-btn { color: var(--here); }
-  .tvgrp button.gacha-btn .gl { display: inline-block; min-width: 18px; margin-left: 4px; padding: 2px 5px; border-radius: 999px; background: var(--panel-2); color: var(--ink); font-size: 10.5px; }
-  .tvgrp button.gacha-btn.empty .gl { background: #5b2a2a; color: #f0a08f; }
+  .toolbar button.gacha-btn { color: var(--here); }
+  .toolbar button.gacha-btn .gl { display: inline-block; min-width: 18px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--panel-2); color: var(--ink); font-size: 11px; }
+  .toolbar button.gacha-btn.empty .gl { background: #5b2a2a; color: #f0a08f; }
   .g-pop { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 20px); background: var(--panel); border: 1px solid var(--here); border-radius: 12px;
     box-shadow: 0 16px 40px rgba(0,0,0,.6); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
   .g-pop-head { display: flex; align-items: center; gap: 8px; }
@@ -88,6 +91,7 @@
     if (!d) return;
     if (Array.isArray(d.prizes)) { G.prizes = d.prizes; G.left = leftOf(d.prizes); }
     if (Array.isArray(d.log)) G.log = d.log;
+    if (typeof d.cost === "number" && !costEditing()) G.cost = d.cost;
     G.loaded = true;
     paintAll();
   }
@@ -104,12 +108,13 @@
     else if (!G.dirty) return saving;
     G.dirty = false;
     const list = G.prizes.filter(p => String(p.name || "").trim()).map(p => ({ id: p.id, name: p.name, qty: p.qty }));
-    saving = call("gacha_save", { prizes: list }).then(r => {
+    saving = call("gacha_save", { prizes: list, cost: G.cost }).then(r => {
       if (r.ok) { G.prizes = editing() ? G.prizes : r.d.prizes; G.left = leftOf(G.prizes); if (typeof flashSaved === "function") flashSaved(); paintTotals(); paintTag(); }
       else say("Couldn't save the prizes");
     }).catch(() => say("Couldn't reach the server")).finally(() => { saving = null; });
     return saving;
   }
+  const costEditing = () => document.activeElement && document.activeElement.id === "gCost";
   const editing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest("#prizeStage") && /INPUT|TEXTAREA/.test(a.tagName)); };
   const markDirty = () => { G.dirty = true; scheduleSave(); };
 
@@ -118,13 +123,14 @@
     await flushSave();
     const t = team ? { id: team.id || "", name: team.name || "", color: team.color || "" } : { id: "", name: "", color: "" };
     let r;
-    try { r = await call("gacha_pull", { team: t, src: src === "jeopardy" ? "jeopardy" : "bonus", preview: !!(opts && opts.preview) }); }
+    try { r = await call("gacha_pull", { team: t, src: src === "jeopardy" ? "jeopardy" : "bonus", paid: (opts && opts.paid) || 0, preview: !!(opts && opts.preview) }); }
     catch(e) { say("Couldn't reach the server"); return null; }
     if (r.status === 409) { take(r.d); say("No prizes left — add some in Build → Prizes"); return null; }
     if (!r.ok) { say("Couldn't pull a prize"); return null; }
     take(r.d);
     if (opts && opts.preview) { say(r.d.empty ? "Test pull on the TV (the list is empty)" : "Test pull on the TV — nothing used up"); return r.d.pull; }
     G.latest = r.d.pull;
+    if (opts && opts.paid && !r.d.empty) spend(team, opts.paid);
     if (r.d.empty) say("Out of prizes — the TV says “see the host”");
     else say((t.name || "Prize") + ": " + r.d.pull.prize + (G.left ? "" : " (that was the last one!)"));
     paintAll();
@@ -136,8 +142,60 @@
   }
   async function hide(){ try { await call("gacha_hide", {}); say("Prize screen off the TV"); } catch(e) {} }
   async function putBack(id){
-    try { const r = await call("gacha_return", { id }); if (r.ok) { take(r.d); say("Put back in the machine"); } else say("Couldn't put it back"); }
-    catch(e) { say("Couldn't reach the server"); }
+    try {
+      const r = await call("gacha_return", { id });
+      if (!r.ok) { say("Couldn't put it back"); return; }
+      take(r.d);
+      const e = r.d.entry;
+      // a bought pull: give the points back
+      if (r.d.returned && e && e.paid > 0) {
+        const t = teamsNow().find(x => x.id === e.teamId);
+        if (t) { spend(t, -e.paid); say("Put back \u2014 " + (t.name || "team") + " got " + e.paid.toLocaleString() + " points back"); return; }
+        say("Put back (that team is gone, so no points to give back)"); return;
+      }
+      say("Put back in the machine");
+    } catch(e) { say("Couldn't reach the server"); }
+  }
+  const teamsNow = () => (typeof teams !== "undefined" ? teams : []);
+  // take points off (or give them back with a negative amount); logged in Score history as "gachapon"
+  function spend(team, pts){
+    const t = teamsNow().find(x => x.id === team.id); if (!t || !pts) return;
+    const before = t.score; t.score -= pts;
+    if (typeof logAudit === "function") logAudit(t, (pts > 0 ? "\u2212" : "+") + Math.abs(pts).toLocaleString(), before, t.score, pts > 0 ? "gachapon" : "prize refund");
+    if (typeof syncScores === "function") syncScores();
+  }
+  // the two buttons on each team's row
+  let busy = false;
+  async function freePull(team, btn){
+    if (busy) return;
+    if (G.loaded && !G.left) { say("No prizes left \u2014 add some in Build \u2192 Prizes"); return; }
+    busy = true; if (btn) btn.classList.add("busy");
+    try { await pull(team, "bonus"); } finally { busy = false; if (btn) btn.classList.remove("busy"); }
+  }
+  async function buyPull(team, btn){
+    if (busy) return;
+    const cost = G.cost;
+    if (G.loaded && !G.left) { say("No prizes left \u2014 add some in Build \u2192 Prizes"); return; }
+    const t = teamsNow().find(x => x.id === team.id); if (!t) return;
+    if (t.score < cost) { say((t.name || "Team") + " needs " + cost.toLocaleString() + " points (has " + t.score.toLocaleString() + ")"); return; }
+    busy = true; if (btn) btn.classList.add("busy");
+    try { await pull(t, "bonus", { paid: cost }); } finally { busy = false; if (btn) btn.classList.remove("busy"); }
+  }
+  function paintTeams(){
+    const empty = G.loaded && !G.left, cost = G.cost;
+    document.querySelectorAll("#teamList .pz-btn").forEach(b => {
+      const t = teamsNow().find(x => x.id === b.dataset.pz);
+      if (b.classList.contains("buy")) {
+        const txt = "\u{1F381} \u2212" + cost.toLocaleString();
+        if (b.textContent !== txt) b.textContent = txt;
+        const poor = t && t.score < cost;
+        b.disabled = empty || !!poor;
+        b.title = empty ? "No prizes left" : poor ? `Needs ${cost.toLocaleString()} points` : `Buy a gachapon pull: takes ${cost.toLocaleString()} points off ${t ? t.name || "this team" : "this team"}, then plays the pull on the TV`;
+      } else {
+        b.disabled = empty;
+        b.title = empty ? "No prizes left" : "Free gachapon pull for this team (plays on the TV)";
+      }
+    });
   }
   // tonight's pull for a Jeopardy clue ("r1:2:3"), if there is one and it wasn't put back
   function pullForCell(key){
@@ -180,7 +238,7 @@
     const log = G.log.length ? G.log.slice(0, 40).map(e => `
       <div class="g-lrow ${e.back ? "back" : ""}">
         <span class="g-lt">${fmtT(e.at)}</span>
-        <span><span class="g-lteam">${e.color ? `<i style="background:${esc(e.color)}"></i>` : ""}${esc(e.team || "No team")}</span><span class="g-ls">${e.src === "jeopardy" ? "Prize question" : "Bonus"}</span><span class="g-lp">${esc(e.prize)}</span></span>
+        <span><span class="g-lteam">${e.color ? `<i style="background:${esc(e.color)}"></i>` : ""}${esc(e.team || "No team")}</span><span class="g-ls">${e.src === "jeopardy" ? "Prize question" : e.paid ? "Bought \u2212" + Number(e.paid).toLocaleString() : "Free"}</span><span class="g-lp">${esc(e.prize)}</span></span>
         ${e.back ? `<span class="g-ls">Put back</span>` : `<button class="mbtn" data-back="${esc(e.id)}" title="Undo this pull: the prize goes back into the inventory">Put back</button>`}
       </div>`).join("") : `<div class="g-empty">No pulls yet tonight.</div>`;
     st.innerHTML = `<div class="g-wrap">
@@ -196,11 +254,13 @@
           <textarea id="gPaste" placeholder="Mandarin sticker pack x 10&#10;Free kava shell, 3&#10;Keychain 5&#10;Mystery capsule"></textarea>
           <div class="row"><button class="mbtn" id="gPasteAdd" type="button">Add these</button><span class="g-hint">One prize per line with how many after it (no number = 1). A name that's already on the list adds to it.</span></div>
         </details>
+        <label class="g-cost">Price to buy a pull <input class="edit-in" id="gCost" type="number" min="0" max="100000" step="50" value="${G.cost}"> points
+          <span class="g-hint">(the <span id="gCostEcho">&#127873; &minus;${G.cost.toLocaleString()}</span> button on each team takes these points off, then pulls)</span></label>
         <div class="g-note">Each pull picks one capsule at random, so <b>every capsule is equally likely</b>: a prize with 10 left comes up 10&times; as often as one with 1 left. Prizes at 0 are skipped. Changes save as you type.</div>
       </section>
       <section class="g-card">
         <div class="g-head"><h2>Recent pulls</h2><span class="g-total">${G.log.filter(e => !e.back && e.at > Date.now() - 12 * 3600 * 1000).length} tonight</span></div>
-        <div class="g-note">Wrong team, or pulled by accident? <b>Put back</b> returns that prize to the inventory.</div>
+        <div class="g-note">Wrong team, or pulled by accident? <b>Put back</b> returns that prize to the inventory (and gives back the points if it was bought).</div>
         <div class="g-log">${log}</div>
       </section></div>`;
     paintTotals();
@@ -219,6 +279,11 @@
   function stageEvents(){
     const st = $("prizeStage"); if (!st) return;
     st.addEventListener("input", e => {
+      if (e.target.id === "gCost") {
+        G.cost = Math.max(0, Math.min(100000, Math.round(Number(e.target.value) || 0)));
+        const ec = $("gCostEcho"); if (ec) ec.textContent = "\u{1F381} \u2212" + G.cost.toLocaleString();
+        markDirty(); paintTeams(); return;
+      }
       const row = e.target.closest(".g-row"); if (!row) return;
       const p = G.prizes.find(x => x.id === row.dataset.id); if (!p) return;
       if (e.target.dataset.g === "name") p.name = e.target.value.slice(0, 80);
@@ -261,7 +326,7 @@
     const left = leftOf(G.prizes);
     b.querySelector(".gl").textContent = G.loaded ? left : "…";
     b.classList.toggle("empty", G.loaded && !left);
-    b.title = G.loaded ? (left ? `Bonus prize pull for a team (${left} capsule${left === 1 ? "" : "s"} left)` : "No prizes left — add some in Build → Prizes") : "Bonus prize pull for a team";
+    b.title = G.loaded ? (left ? `Gachapon: ${left} capsule${left === 1 ? "" : "s"} left. Click for the last pull and the prize list.` : "No prizes left \u2014 add some in Build \u2192 Prizes") : "Gachapon prizes";
   }
   // opts: { src: "bonus"|"jeopardy", title, onPull(pull, team) }
   function openPicker(anchor, opts){
@@ -283,18 +348,21 @@
   function closePicker(){ if (pop) pop.hidden = true; }
   function renderPicker(){
     if (!pop || pop.hidden) return;
+    const pick = popOpts.src === "jeopardy";   // a prize question with no team to give it to: pick one
     const left = leftOf(G.prizes), ts = (typeof teams !== "undefined" ? teams : []);
     const low = ts.length ? Math.min(...ts.map(t => t.score)) : null;
     const last = G.latest && !G.latest.back ? G.latest : null;
+    const lastPaid = last && last.paid ? ` for ${Number(last.paid).toLocaleString()} points` : "";
     const sorted = ts.slice().sort((a, b) => a.score - b.score);
     pop.innerHTML = `
-      <div class="g-pop-head"><b>&#127873; ${esc(popOpts.title || "Bonus gachapon pull")}</b><span>${G.loaded ? left + " left" : "&hellip;"}</span><button class="g-pop-x" data-p="close" title="Close">&times;</button></div>
+      <div class="g-pop-head"><b>&#127873; ${esc(popOpts.title || "Gachapon prizes")}</b><span>${G.loaded ? left + " left" : "&hellip;"}</span><button class="g-pop-x" data-p="close" title="Close">&times;</button></div>
       ${G.loaded && !left ? `<div class="g-pop-warn">No prizes left. Add some in Build &rarr; Prizes.</div>` : ""}
-      <div class="g-pop-sub">Who gets a pull? <span style="text-transform:none;letter-spacing:0;font-weight:600">(lowest score first)</span></div>
+      ${pick ? `<div class="g-pop-sub">Who gets a pull? <span style="text-transform:none;letter-spacing:0;font-weight:600">(lowest score first)</span></div>
       <div class="g-pop-teams">${sorted.length ? sorted.map(t => `<button data-team="${esc(t.id)}" class="${t.score === low && ts.length > 1 ? "low" : ""}" ${G.loaded && !left ? "disabled" : ""}><i style="background:${esc(t.color || "#888")}"></i>${esc(t.name || "Team")}<small>${Number(t.score || 0).toLocaleString()}</small></button>`).join("")
-        : `<span class="g-hint">No teams yet.</span>`}</div>
-      ${last ? `<div class="g-pop-last"><span>Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b></span>
-        <div class="row"><button class="mbtn" data-p="again">Show again</button><button class="mbtn" data-p="back" title="Undo: the prize goes back into the inventory">Put back</button></div></div>` : ""}
+        : `<span class="g-hint">No teams yet.</span>`}</div>`
+      : `<div class="g-hint">Each team's <b>&#127873; Free</b> gives a free pull; <b>&#127873; &minus;${G.cost.toLocaleString()}</b> buys one with points (the price is set in Build &rarr; Prizes).</div>`}
+      ${last ? `<div class="g-pop-last"><span>Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b>${lastPaid}</span>
+        <div class="row"><button class="mbtn" data-p="again">Show again</button><button class="mbtn" data-p="back" title="Undo: the prize goes back into the inventory${last.paid ? " and the points go back to the team" : ""}">Put back${last.paid ? " + refund" : ""}</button></div></div>` : ""}
       <div class="g-pop-foot"><button class="mbtn" data-p="hide">Take prize screen off TV</button><button class="mbtn" data-p="manage">Edit prizes</button></div>`;
   }
   async function popClick(e){
@@ -315,23 +383,23 @@
     else if (k === "manage") { closePicker(); if (typeof window.setHostMode === "function") window.setHostMode("build"); if (typeof setView === "function") setView("prizes"); }
   }
 
-  function paintAll(){ paintTag(); renderPicker(); if (!editing()) renderStage(); else paintTotals(); }
+  function paintAll(){ paintTag(); paintTeams(); renderPicker(); if (!editing() && !costEditing()) renderStage(); else paintTotals(); }
 
   // the phone remote (remote.html): what it shows, and what it can do
   function remoteView(){
     const last = G.latest ? { id: G.latest.id, team: G.latest.team, prize: G.latest.prize, back: !!G.latest.back } : null;
-    return { left: leftOf(G.prizes), loaded: G.loaded, last };
+    return { left: leftOf(G.prizes), loaded: G.loaded, cost: G.cost, last: last ? Object.assign(last, { paid: G.latest.paid || 0 }) : null };
   }
   async function remoteRun(fn, args){
     if (fn === "pull") {
-      const team = (typeof teams !== "undefined" ? teams : []).find(x => x.id === args[0]);
-      if (team) await pull(team, "bonus");
+      const team = teamsNow().find(x => x.id === args[0]);
+      if (team) { if (args[1] === "buy") await buyPull(team); else await freePull(team); }
     } else if (fn === "again" && G.latest) show(G.latest.id);
     else if (fn === "hide") hide();
     else if (fn === "back" && G.latest && !G.latest.back) { await putBack(G.latest.id); G.latest.back = true; }
   }
 
-  window.Gacha = { pull, show, hide, putBack, refresh, pullForCell, forgetCells, openPicker, closePicker, remoteView, remoteRun,
+  window.Gacha = { pull, show, hide, putBack, refresh, freePull, buyPull, paintTeams, pullForCell, forgetCells, openPicker, closePicker, remoteView, remoteRun,
     opened(){ refresh(); renderStage(); }, get state(){ return G; },
     test(){ return pull({ name: "Test team", color: "#F36F03" }, "bonus", { preview: true }); } };
 

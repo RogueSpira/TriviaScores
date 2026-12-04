@@ -228,30 +228,32 @@ function renderTV(){
     `</div><div class="note">The leaderboard reveal and scoring stay on the laptop.</div></div>` + gachaHTML());
 }
 // 🎁 Gachapon: a bonus prize pull for a team (plays over whatever the TV shows). Tap Pull for… then the team.
-let gPick = false;
+let gPick = "";   // "" | "free" | "buy"
 function gachaHTML(){
   const g = view.gacha;
   if (!g) return "";
   const left = g.loaded ? g.left : null;
   const ts = (view.teams || []).slice().sort((a, b) => (a.score || 0) - (b.score || 0));
   const last = g.last && !g.last.back ? g.last : null;
+  const cost = Number(g.cost) || 0;
   return `<div class="card"><div class="row"><div class="lbl grow">&#127873; Gachapon</div><span class="note">${left === null ? "" : left + " capsule" + (left === 1 ? "" : "s") + " left"}</span></div>
     ${left === 0 ? `<div class="err">No prizes left. Add some on the laptop: Build &rarr; Prizes.</div>`
-      : gPick ? `<div class="note">Who gets a pull? (lowest score first)</div><div class="tvgrid">${ts.map(t => `<button class="b" data-gpull="${esc(t.id)}"><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${esc(t.color || "#888")};margin-right:6px"></i>${esc(t.name || "Team")}</button>`).join("")}</div>
+      : gPick ? `<div class="note">${gPick === "buy" ? `Who's buying a pull for ${cost.toLocaleString()} points?` : "Who gets a free pull?"} (lowest score first)</div><div class="tvgrid">${ts.map(t => { const poor = gPick === "buy" && (t.score || 0) < cost;
+          return `<button class="b" data-gpull="${esc(t.id)}" ${poor ? "disabled" : ""}><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${esc(t.color || "#888")};margin-right:6px"></i>${esc(t.name || "Team")} <small style="opacity:.7">${(t.score || 0).toLocaleString()}</small></button>`; }).join("")}</div>
         <button class="b" data-g="cancel">Cancel</button>`
-      : `<button class="b primary" data-g="pick">&#127873; Bonus pull for&hellip;</button>`}
-    ${last ? `<div class="note">Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b></div>
-      <div class="seg"><button class="b" data-g="again">Show again</button><button class="b" data-g="back">Put back</button></div>` : ""}
+      : `<div class="seg"><button class="b primary" data-g="free">&#127873; Free pull</button><button class="b primary" data-g="buy">&#127873; Buy (&minus;${cost.toLocaleString()})</button></div>`}
+    ${last ? `<div class="note">Last pull: <b>${esc(last.team || "No team")}</b> got <b>${esc(last.prize)}</b>${last.paid ? ` for ${Number(last.paid).toLocaleString()} points` : ""}</div>
+      <div class="seg"><button class="b" data-g="again">Show again</button><button class="b" data-g="back">Put back${last.paid ? " + refund" : ""}</button></div>` : ""}
     <button class="b" data-g="hide">Take prize screen off TV</button></div>`;
 }
 $("tab-tv").onclick = e => {
   const b = e.target.closest("[data-tv]"); if (b) { send({ a: "tv", key: b.dataset.tv }); return; }
   const p = e.target.closest("[data-gpull]");
-  if (p) { gPick = false; send({ a: "gacha", fn: "pull", args: [p.dataset.gpull] }); renderAll(); return; }
+  if (p) { const mode = gPick; gPick = ""; send({ a: "gacha", fn: "pull", args: [p.dataset.gpull, mode] }); renderAll(); return; }
   const g = e.target.closest("[data-g]"); if (!g) return;
   const k = g.dataset.g;
-  if (k === "pick") gPick = true;
-  else if (k === "cancel") gPick = false;
+  if (k === "free" || k === "buy") gPick = k;
+  else if (k === "cancel") gPick = "";
   else if (k === "back") { if (confirm("Put this prize back in the machine?")) send({ a: "gacha", fn: "back", args: [] }); }
   else send({ a: "gacha", fn: k, args: [] });
   renderAll();

@@ -124,8 +124,7 @@ to talk to it). Without it, the Feud tab shows "Can't reach the Feud site."
 ## Points
 - Each team has three lines: name + total, then points (type an amount and +/−, or
   one-click **+250 / +500 / +1,000**), then the bid line.
-- **Bids: on/off** in the toolbar hides the bid line when there's no wager round
-  (handy with 7–8 teams, so everyone fits). Remembered on that laptop.
+- (The Bids on/off toggle was removed Dec 4: the bid line is always shown.)
 
 ## Leaderboard reveal
 - **Reveal** in the On TV bar puts every team face-down on the TV ("? ? ?").
@@ -409,14 +408,19 @@ cranks, a capsule drops out, wiggles and pops open with the prize and the team's
 ~13 more seconds). The laptop's answer panel says "Shell Shocked pulled: Keychain" with **Show prize again** (same prize,
 nothing else used up) and **Take off TV**. Points added by hand instead? The panel shows **Pull prize for <team>**.
 
-**Bonus pulls (any time) — 🎁 Gachapon on the On TV strip** (Host mode; the number is how many capsules are left)
-- Click it, then click the team (lowest score is listed first). The TV plays the pull over whatever it's showing, with
-  "Bonus Gachapon!" on top instead of an answer. Same random pick, same deduction.
-- The same box has **Show again**, **Put back** for the last pull, **Take prize screen off TV** and **Edit prizes**.
-- Out of prizes: bonus pulls are blocked with a message. A prize question still plays, ending in "Mystery prize! — we're
-  out of capsules, see the host".
+**Free and bought pulls (Dec 4, later) — on each team** (Host mode, bottom line of every team, left of the Bid box)
+- **🎁 Free** — a free pull for that team (lowest score, a great moment…). The TV plays the pull over whatever it's showing,
+  with "Bonus Gachapon!" on top.
+- **🎁 −500** — the team buys a pull: the price comes off its score right away (Score history: "gachapon"), then the TV
+  plays the pull with "Gachapon! <team> cashed in 500 points". Greyed out when the team doesn't have enough points.
+- The price is set in **Build → Prizes → Price to buy a pull** (default 500).
+- **🎁 Prizes** (team panel toolbar, where Bids on/off was) shows how many capsules are left. Click it for the last pull:
+  **Show again**, **Put back** (a bought pull gets its points back: "prize refund" in Score history), **Take prize screen
+  off TV**, **Edit prizes**.
+- Out of prizes: both buttons grey out. A prize question still plays, ending in "Mystery prize! — see the host".
+- The **Bids on/off** toggle is gone: the Bid box is always on each team (it now says "Bid" inside the box).
 
-**Phone remote** — TV tab: **🎁 Bonus pull for…** → tap the team; Show again / Put back / Take off TV. Jeopardy tab: a prize
+**Phone remote** — TV tab: **🎁 Free pull** or **🎁 Buy (−500)** → tap the team; Show again / Put back / Take off TV. Jeopardy tab: a prize
 question shows who pulled what, or **Pull prize for <team>**.
 
 Run sheet: "Check the prize inventory" is under Before doors. Tutorials (Jeopardy, Scores & the finale) cover both kinds

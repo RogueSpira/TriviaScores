@@ -145,14 +145,15 @@
       [N, "Buzzing in", "Read the question, then press the big <b>Open buzzers</b>. You'll see who buzzed first and their countdown.<br><br><b>Correct</b> adds their points and shows the answer. <b>Wrong</b> locks them out and reopens for everyone else. <b>Nobody knows</b> just shows the answer. Then press <b>Done</b>."],
       [N, "Pictures and clips", "For a song or video clip, use <b>Play / Pause / Restart</b> in the question panel. The sound comes from this laptop, so connect it to the Bluetooth speaker."],
       [N, "Prize questions", "Questions marked &#127873; earn a gachapon prize. When one is marked <b>Correct</b>, the TV shows the correct answer and plays a gachapon pull: a random prize from the inventory is taken off the list and shown with the team's name. Hand them that prize."],
-      ["#gachaBtn", "Bonus prizes", "Want to give a prize any time (lowest score, a great moment)? <b>&#127873; Gachapon</b> on the On TV strip: pick the team and the TV plays a pull. The number shows how many capsules are left. A mistake? <b>Put back</b> returns the prize."],
+      ["#teamList .pz-btn", "Bonus prizes", "Each team has two prize buttons. <b>&#127873; Free</b> gives a free pull any time (lowest score, a great moment). <b>&#127873; &minus;500</b> lets a team buy a pull: it takes the points off and the TV plays the pull. (The price is set in Build &rarr; Prizes.)"],
+      ["#gachaBtn", "Prizes left", "<b>&#127873; Prizes</b> shows how many capsules are left. Click it for the last pull: <b>Show again</b>, or <b>Put back</b> if it was a mistake (a bought pull gets its points back)."],
       ["#jpResetUsed", "Start the board over", "Only if you need it: <b>Reset board</b> makes every question unused again."]
     ]},
     gambling: { name: "Gambling", steps: [
       ["#jpBoardPick", "Switch to Gambling", "Gambling has 3 categories with one question each, used twice a night. The category used at the midpoint stays greyed out for the final gamble.", () => go.jboard("g1")],
       ["#jpCatNext", "Reveal the categories", "Reveal the three categories on the TV."],
       ["#jpGrid", "A team picks one", "Click the category the team picks. The TV shows it with <b>Place your wagers!</b>"],
-      ["#teamList", "Wagers", "Type each team's wager in its <b>Bid</b> box. (The <b>Bids</b> button at the top of this panel shows or hides them.)"],
+      ["#teamList", "Wagers", "Type each team's wager in its <b>Bid</b> box (right side of each team's bottom line)."],
       [N, "Reveal, answer, score", "Press <b>Reveal question on TV</b>, start the answer timer if you like, then <b>Show answer</b>. Press <b>Won</b> or <b>Lost</b> on each team's Bid line. <b>Done</b> greys the category out."],
       ["#jpBoardPick", "Back to Jeopardy", "Switch back to <b>Jeopardy</b> to carry on with the main board.", () => go.jboard("r1")]
     ]},
@@ -172,7 +173,7 @@
     finale: { name: "Scores & the finale", steps: [
       ["#tvBar [data-tv=leaderboard]", "Leaderboard", "Shows the standings on the TV any time."],
       ["#tvBar [data-tv=reveal]", "The big reveal", "End of the night: every team starts hidden. Press <b>Reveal last place</b> again and again to count up to 1st."],
-      ["#gachaBtn", "Bonus prize pull", "<b>&#127873; Gachapon</b> gives any team a random prize from the inventory, with the pull animation on the TV."],
+      ["#teamList .pz-btn", "Prize pulls", "<b>&#127873; Free</b> on a team gives it a random prize from the inventory; <b>&#127873; &minus;500</b> sells one for points. Either way the TV plays the pull."],
       ["#newNightBtn", "Next week", "<b>New night</b> clears all teams for a fresh start. <b>Reset for tonight</b> only hides the boards and keeps the teams."]
     ]}
   };
@@ -255,7 +256,7 @@
       ["newnight", "New teams? Start a new night", "If last week's teams are still listed, <b>New night</b> clears them (with phone buzzers, teams re-join with the QR).", () => click("#newNightBtn"), "finale"],
       ["soon", "Starting Soon on the TV", "While people arrive.", () => go.tv("title:soon"), "start"],
       ["join", "Join QR on the TV", "Teams scan, type a team name and appear on the right.", () => go.tv("qr:join"), "start"],
-      ["prizes", "Check the prize inventory", "The number on <b>&#127873; Gachapon</b> (On TV strip) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"],
+      ["prizes", "Check the prize inventory", "The number on <b>&#127873; Prizes</b> (top of the team panel) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"],
       ["load", "Pick tonight's Jeopardy board", "Choose it in <b>Tonight's board</b> at the top of Jeopardy.", () => { go.view("jeopardy"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "jeopardy"]
     ]},
     { sec: "Jeopardy", steps: [

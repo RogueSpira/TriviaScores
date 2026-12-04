@@ -943,7 +943,9 @@ function runGacha(g){
   const cols = ["#F0BF17", "#34E209", "#C0FF5B", "#FFF3E0", "#5f951f", "#ff8a2a"];
   for (let i = 0; i < 26; i++) conf += `<span class="pconf" style="left:${(i * 37) % 100}vw;background:${cols[i % cols.length]};animation-duration:${2.4 + (i % 5) * .5}s;animation-delay:${-(i % 7) * .45}s"></span>`;
   const top = g.answer ? gachaAnswerHTML(g)
-    : `<div class="g-bonus">${g.preview ? "Test pull" : "Bonus Gachapon!"}</div>${g.preview ? `<div class="g-bsub">Practice run &mdash; no prize used</div>` : (g.team ? `<div class="g-bsub">A prize pull for ${escapeHtml(g.team)}</div>` : "")}`;
+    : `<div class="g-bonus">${g.preview ? "Test pull" : g.paid ? "Gachapon!" : "Bonus Gachapon!"}</div>${g.preview ? `<div class="g-bsub">Practice run &mdash; no prize used</div>`
+      : g.paid ? `<div class="g-bsub">${escapeHtml(g.team || "A team")} cashed in ${Number(g.paid).toLocaleString()} points</div>`
+      : (g.team ? `<div class="g-bsub">A free prize pull for ${escapeHtml(g.team)}</div>` : "")}`;
   const prizeName = g.empty ? "Mystery prize!" : (g.prize || "A prize!");
   const team = g.team ? `<div class="g-team"><i style="background:${escapeHtml(g.color || "#F36F03")}"></i>${escapeHtml(g.team)} got</div>` : `<div class="g-team">You got</div>`;
   el.innerHTML = `<div class="g-pattern"></div><div class="g-rays"></div><div class="g-flash"></div>${conf}

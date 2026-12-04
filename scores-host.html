@@ -207,6 +207,7 @@
   .row-top { display: flex; align-items: center; gap: 7px; }
   .row-bottom { display: flex; align-items: center; gap: 4px; }
   .bet-box { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+  .bet-box .bet-input::placeholder { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }
   .bet-label {
     font-size: 10px; color: var(--muted);
     text-transform: uppercase; letter-spacing: 1px;
@@ -334,9 +335,14 @@
   .team-list.dense .edit-total-btn { padding: 2px 7px; }
   .team-list.dense .swatch { width: 18px; height: 18px; }
   .team-list.dense .team-row input[type=number] { padding: 2px 6px; font-size: 13px; }
-  /* Bids toggle (toolbar): hide the bid line when no wager round is on */
-  .team-list.no-bids .bet-box { display: none; }
-  #bidsBtn.on { border-color: var(--accent); color: var(--accent); }
+  /* Gachapon on each team (line 3, left): a free pull, and a pull bought with points */
+  .pz-btn { background: var(--panel); border: 1px solid var(--line); color: var(--ink); cursor: pointer; height: 28px; padding: 0 8px; border-radius: 7px;
+    font-size: 11.5px; font-weight: 800; white-space: nowrap; flex: 0 0 auto; font-variant-numeric: tabular-nums; transition: all .1s ease; }
+  .pz-btn:hover:not(:disabled) { border-color: var(--here); color: var(--here); background: var(--here-soft); }
+  .pz-btn:disabled { opacity: .35; cursor: not-allowed; }
+  .pz-btn.buy { margin-right: auto; }
+  .pz-btn.busy { opacity: .5; pointer-events: none; }
+  .team-list.dense .pz-btn { height: 22px; }
   .music-foot:empty { display: none; }
 
   .side-foot {
@@ -927,12 +933,6 @@
           </div>
         </div>
         <div class="tvcol">
-          <span class="tvcap">Prizes</span>
-          <div class="tvgrp">
-            <button id="gachaBtn" class="gacha-btn" title="Bonus prize pull for a team">&#127873; Gachapon<span class="gl">&hellip;</span></button>
-          </div>
-        </div>
-        <div class="tvcol">
           <span class="tvcap">Music</span>
           <div class="tvgrp">
             <button data-tv="song" title="The &ldquo;Song N&rdquo; card (playing a clip in Music puts it up automatically)">Song 1</button>
@@ -1003,7 +1003,7 @@
         </div>
       </div>
       <div class="sub" data-for="prizes" hidden>
-        <span class="sub-note">Type tonight's prizes and how many of each. A <b>prize question</b> answered correctly, or the <b>&#127873; Gachapon</b> button on the On TV strip, pulls one at random and takes it off the list.</span>
+        <span class="sub-note">Type tonight's prizes and how many of each. A <b>prize question</b> answered correctly, or a team's <b>&#127873; Free</b> / <b>&#127873; Buy</b> button (team panel, Host mode), pulls one at random and takes it off the list.</span>
         <span class="sub-end"><button class="mbtn" id="gTestBtn" title="Plays the pull animation on the TV with a random prize from the list. Nothing is used up.">Test on TV</button></span>
       </div>
       <div class="sub" data-for="wheel">
@@ -1242,7 +1242,7 @@
       <button id="restoreBtn">Restore wheel</button>
       <button id="shuffleBtn">Shuffle</button>
       <button id="resetScoresBtn">Reset scores</button>
-      <button id="bidsBtn" title="Show or hide the bid line on every team">Bids: on</button>
+      <button id="gachaBtn" class="gacha-btn" title="Gachapon prizes: how many are left, the last pull, and the prize list">&#127873; Prizes <span class="gl">&hellip;</span></button>
       <button id="hideAllBtn" title="Start of the night: hides every Jeopardy category and question, covers the Feud answers, clears strikes, closes buzzers, stops music and puts Starting Soon on the TV. Teams and scores stay.">Reset for tonight (hide all)</button>
       <button id="newNightBtn">New night (clear teams)</button>
     </div>
@@ -1604,15 +1604,22 @@ function renderList() {
     const betBox = document.createElement("div");
     betBox.className = "bet-box";
 
-    const betLabel = document.createElement("span");
-    betLabel.className = "bet-label";
-    betLabel.textContent = "Bid";
+    // gachapon: a free pull, or a pull the team buys with points (price set in Build -> Prizes)
+    const pzFree = document.createElement("button");
+    pzFree.className = "pz-btn free"; pzFree.dataset.pz = team.id;
+    pzFree.innerHTML = "&#127873; Free";
+    pzFree.title = "Free gachapon pull for this team (plays on the TV)";
+    pzFree.onclick = () => { if (window.Gacha) Gacha.freePull(team, pzFree); };
+    const pzBuy = document.createElement("button");
+    pzBuy.className = "pz-btn buy"; pzBuy.dataset.pz = team.id;
+    pzBuy.innerHTML = "&#127873; Buy";
+    pzBuy.onclick = () => { if (window.Gacha) Gacha.buyPull(team, pzBuy); };
 
     const bet = document.createElement("input");
     bet.type = "number";
     bet.className = "bet-input";
-    bet.placeholder = "0";
-    bet.title = "Wager amount";
+    bet.placeholder = "Bid";
+    bet.title = "Wager amount (bid)";
     if (team.bid) bet.value = team.bid;
     bet.oninput = e => { team.bid = parseInt(e.target.value || "0", 10) || 0; };
 
@@ -1653,7 +1660,7 @@ function renderList() {
       if (e.key === "Enter") { e.preventDefault(); resolveBet(e.shiftKey ? -1 : 1); }
     };
 
-    betBox.append(betLabel, bet, allIn, won, lost);
+    betBox.append(pzFree, pzBuy, bet, allIn, won, lost);
 
     const del = document.createElement("button");
     del.className = "del-btn";
@@ -1708,27 +1715,13 @@ function renderList() {
   if (typeof feudMode !== "undefined" && feudMode && typeof paintFeudTeams === "function") paintFeudTeams();
   if (typeof jeopMode !== "undefined" && jeopMode && typeof renderJeopardy === "function") renderJeopardy();
   paintBuzzDots();
+  if (window.Gacha) Gacha.paintTeams();
   fitTeams();
   requestAnimationFrame(fitTeams);   // again once long names have wrapped
 }
 
 // Keep every team on screen: if the roster overflows the panel, switch the
 // rows to a tighter layout. (Re-checked whenever the list or window changes.)
-// Bid line on/off (toolbar). Remembered on this laptop; on by default.
-let showBids = true;
-try { if (localStorage.getItem("kavaShowBids") === "0") showBids = false; } catch(e) {}
-function paintBids(){
-  teamList.classList.toggle("no-bids", !showBids);
-  const b = document.getElementById("bidsBtn");
-  b.textContent = showBids ? "Bids: on" : "Bids: off";
-  b.classList.toggle("on", showBids);
-}
-document.getElementById("bidsBtn").onclick = () => {
-  showBids = !showBids;
-  try { localStorage.setItem("kavaShowBids", showBids ? "1" : "0"); } catch(e) {}
-  paintBids(); fitTeams();
-};
-paintBids();
 function fitTeams() {
   const regrow = () => teamList.querySelectorAll(".name-input").forEach(n => {
     n.style.height = "auto"; n.style.height = n.scrollHeight + "px";
@@ -1746,6 +1739,7 @@ function syncScores() {
     if (disp && teams[i]) disp.textContent = teams[i].score.toLocaleString();
   });
   markLeaders();
+  if (window.Gacha) Gacha.paintTeams();
   saveState();
 }
 
@@ -2959,8 +2953,7 @@ wheel.onclick = spin;
     let stageBtns = "", status = "";
     if (jp.stage === "pick") {
       status = `<div class="jp-status">TV shows the category with <b>&ldquo;Place your wagers!&rdquo;</b> Collect each team's wager and enter it on its <b>Bid</b> line on the right.</div>`;
-      stageBtns = `<button class="mbtn primary" id="jpRevealQ">Reveal question on TV</button>` +
-        (typeof showBids !== "undefined" && !showBids ? `<button class="mbtn" id="jpBidsOn">Show Bid lines</button>` : "");
+      stageBtns = `<button class="mbtn primary" id="jpRevealQ">Reveal question on TV</button>`;
     } else if (!G) {
       // Round 1: Correct / Nobody knows reveal the answer. Show answer only as a fallback when buzzers are off.
       const bzOn = window.Buzz && Buzz.isOn();
@@ -3001,7 +2994,6 @@ wheel.onclick = spin;
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
     on("jpRevealQ", () => { jp.stage = "question"; sendJplay(); });
     on("jpBackPick", () => { jp.stage = "pick"; sendJplay({ timer: "stop" }); });
-    on("jpBidsOn", () => { const b = $("bidsBtn"); if (b) b.click(); renderJeopardy(); });
     on("jpShowAns", () => { jp.stage = "answer"; sendJplay(); });
     on("jpHideAns", () => { jp.stage = "question"; sendJplay(); });
     on("jpTimerStart", () => sendJplay({ timer: "start" }));

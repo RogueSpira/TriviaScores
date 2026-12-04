@@ -233,15 +233,17 @@ function jeopardyTV(s) {
 
 // ---------- Gachapon (prize inventory) ----------
 // Kept in its own blob ("gacha") so the host page's regular full-state save can never overwrite a deduction.
-// { prizes:[{ id, name, qty }], log:[{ id, at, teamId, team, color, prize, prizeId, src:"jeopardy"|"bonus", cell, back }] }
+// { prizes:[{ id, name, qty }], cost: points to buy a pull,
+//   log:[{ id, at, teamId, team, color, prize, prizeId, src:"jeopardy"|"bonus", paid: points spent (0 = free), cell, back }] }
 // The pull the TV shows lives in the main state as state.gacha (see the gacha_pull case).
 const GACHA_KEY = "gacha";
 const GACHA_MAX = 60, GACHA_LOG = 60;
 async function loadGacha(){
   const g = await store().get(GACHA_KEY, { type: "json" });
-  return { prizes: Array.isArray(g && g.prizes) ? g.prizes : [], log: Array.isArray(g && g.log) ? g.log : [] };
+  return { prizes: Array.isArray(g && g.prizes) ? g.prizes : [], log: Array.isArray(g && g.log) ? g.log : [], cost: cleanCost(g && g.cost) };
 }
 async function saveGacha(g){ g.updated = Date.now(); await store().setJSON(GACHA_KEY, g); return g; }
+const cleanCost = v => (v === undefined || v === null || v === "") ? 500 : Math.max(0, Math.min(100000, Math.round(Number(v) || 0)));
 const newGachaId = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function cleanPrizes(list){
   const seen = new Set();
@@ -308,7 +310,7 @@ export default async (req) => {
     if (action === "gacha") {
       // the prize inventory + recent pulls (host page and phone remote)
       const g = await loadGacha();
-      return json({ prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+      return json({ prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
     }
 
     if (action === "jlib_list") {
@@ -537,25 +539,28 @@ export default async (req) => {
       }
 
       case "gacha_save": {
-        // Edit the prize list: { prizes:[{ id, name, qty }] } replaces it (the pull log stays)
+        // Edit the prize list: { prizes:[{ id, name, qty }], cost } replaces it (the pull log stays)
         const g = await loadGacha();
-        g.prizes = cleanPrizes(body.prizes);
+        if (Array.isArray(body.prizes)) g.prizes = cleanPrizes(body.prizes);
+        if (body.cost !== undefined) g.cost = cleanCost(body.cost);
         await saveGacha(g);
-        return json({ ok: true, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+        return json({ ok: true, prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
       }
       case "gacha_pull": {
         // Pull a capsule for a team: picks a prize at random, takes one off the inventory and puts the pull on the TV.
-        // { team:{ id, name, color }, src:"jeopardy"|"bonus", preview:true (Build mode test: nothing is used up) }
+        // { team:{ id, name, color }, src:"jeopardy"|"bonus", paid: points the team spent (the laptop deducts them),
+        //   preview:true (Build mode test: nothing is used up) }
         // src "jeopardy" adds the open clue's correct response so the TV can show it with the pull.
         const g = await loadGacha();
         const preview = body.preview === true;
         const src = body.src === "jeopardy" ? "jeopardy" : "bonus";
+        const paid = src === "bonus" && !preview ? Math.max(0, Math.min(100000, Math.round(Number(body.paid) || 0))) : 0;
         const team = cleanGachaTeam(body.team);
         const ans = src === "jeopardy" ? openAnswer(state) : null;
         const prize = pickPrize(g.prizes);
-        if (!prize && src === "bonus" && !preview) return json({ error: "No prizes left", empty: true, prizes: g.prizes, log: g.log, left: 0 }, 409);
+        if (!prize && src === "bonus" && !preview) return json({ error: "No prizes left", empty: true, prizes: g.prizes, log: g.log, cost: g.cost, left: 0 }, 409);
         const pull = { id: newGachaId("g"), at: Date.now(), teamId: team.id, team: team.name, color: team.color,
-          prize: prize ? prize.name : "", prizeId: prize ? prize.id : "", src, cell: ans ? ans.cell : "", back: false };
+          prize: prize ? prize.name : "", prizeId: prize ? prize.id : "", src, paid, cell: ans ? ans.cell : "", back: false };
         if (prize && !preview) {
           prize.qty -= 1;
           g.log.unshift(pull);
@@ -563,10 +568,10 @@ export default async (req) => {
           await saveGacha(g);
         }
         state.gacha = { id: pull.id, show: newGachaId("s"), at: Date.now(), team: team.name, color: team.color, prize: pull.prize,
-          empty: !prize, src, preview, left: gachaLeft(g),
+          empty: !prize, src, paid, preview, left: gachaLeft(g),
           answer: ans ? ans.resp : null, cat: ans ? ans.cat : "", value: ans ? ans.value : null };
         await save(state);
-        return json({ ok: true, pull, empty: !prize, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+        return json({ ok: true, pull, empty: !prize, prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
       }
       case "gacha_show": {
         // Put the latest pull back up on the TV (same prize, nothing used up): { id }
@@ -582,9 +587,11 @@ export default async (req) => {
       }
       case "gacha_return": {
         // Undo a pull (wrong team, mistake): the capsule goes back into the inventory. { id }
+        // returned:true (only the first time) tells the laptop to refund the points if the pull was bought.
         const g = await loadGacha();
         const e = g.log.find(x => x.id === body.id);
         if (!e) return json({ error: "Pull not found" }, 404);
+        const returned = !e.back;
         if (!e.back) {
           e.back = true;
           const p = g.prizes.find(x => x.id === e.prizeId) || g.prizes.find(x => x.name === e.prize);
@@ -593,7 +600,7 @@ export default async (req) => {
           await saveGacha(g);
           if (state.gacha && state.gacha.id === e.id) { state.gacha.hidden = true; await save(state); }
         }
-        return json({ ok: true, prizes: g.prizes, log: g.log, left: gachaLeft(g) });
+        return json({ ok: true, returned, entry: e, prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
       }
 
       default:
