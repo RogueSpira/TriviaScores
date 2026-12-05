@@ -15,15 +15,16 @@
   const COLS = 12, ROWS = 8, TILES = COLS * ROWS;
   const STYLES = [["tiles", "Tiles flip away"], ["blur", "Blur clears"], ["zoom", "Zooms out"]];
   const blankPic = () => ({ src: "", answer: "", style: "tiles", fx: 50, fy: 50, prize: false });
-  const blankSettings = () => ({ max: 1000, min: 100, steps: 8, secs: 3 });
+  const blankSettings = () => ({ max: 1000, steps: 10, secs: 3 });   // points drop 100 a step: 1,000 → 100 over 10 steps
   const blankPlay = () => ({ used: [], cur: -1, sel: null, stage: "idle", step: 0, seed: 0, team: null, locked: [], pts: 0, result: null });
   const esc = s => { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
   const num = n => Number(n || 0).toLocaleString();
 
   // shared by the laptop and the TV: points at a step, and the order the tiles flip in
   const ptsAt = (st, step) => {
+    // starts at the start value and drops 100 every step (never below 100)
     const n = Math.max(2, st.steps), s = Math.min(Math.max(step, 1), n);
-    return Math.max(0, Math.round((st.max - (st.max - st.min) * (s - 1) / (n - 1)) / 50) * 50);
+    return Math.max(100, Math.round(st.max / 100) * 100 - 100 * (s - 1));
   };
   function order(seed){
     const a = Array.from({ length: TILES }, (_, i) => i); let x = (seed >>> 0) || 1;
@@ -306,7 +307,7 @@
       panel = head + act;
     }
     el.innerHTML = `<div class="sg">
-      <div class="sg-top"><span class="sg-count">${p.used.length} of ${readyCount()} played &middot; ${num(S.st.max)} &rarr; ${num(S.st.min)} points over ${S.st.steps} steps, ${S.st.secs}s each</span></div>
+      <div class="sg-top"><span class="sg-count">${p.used.length} of ${readyCount()} played &middot; ${num(ptsAt(S.st, 1))} &rarr; ${num(ptsAt(S.st, S.st.steps))} points, &minus;100 a step, ${S.st.secs}s each</span></div>
       <div class="pr-board">${tiles}</div>
       <div class="sg-card">${panel}</div>
       <div class="jp-foot">
@@ -338,10 +339,10 @@
     </div>`;
     el.innerHTML = `<div class="sg">
       <div class="sg-card"><div class="pr-settings">
-        <label>Start at <input class="edit-in" type="number" data-s="max" min="0" step="50" value="${S.st.max}"> points</label>
-        <label>down to <input class="edit-in" type="number" data-s="min" min="0" step="50" value="${S.st.min}"></label>
+        <label>Start at <input class="edit-in" type="number" data-s="max" min="100" step="100" value="${S.st.max}"> points, dropping 100 a step</label>
         <label>over <input class="edit-in" type="number" data-s="steps" min="2" max="24" value="${S.st.steps}"> steps</label>
         <label><input class="edit-in" type="number" data-s="secs" min="1" max="20" value="${S.st.secs}"> seconds each</label>
+        <span class="pr-ends">Ends at <b>${num(ptsAt(S.st, S.st.steps))}</b></span>
       </div>
       <div class="sg-note tool-hint">Each picture uncovers on its own on the TV. The first buzz pauses it at the points showing; a wrong answer locks that team out of the picture. About 10 pictures makes a round.</div></div>
       ${S.pics.map(card).join("")}
@@ -401,8 +402,7 @@
       else if (f === "link") { useLink(i, e.target.value); }
       else if (s) {
         const v = Math.round(Number(e.target.value) || 0);
-        if (s === "max") S.st.max = Math.max(0, v);
-        if (s === "min") S.st.min = Math.max(0, Math.min(v, S.st.max));
+        if (s === "max") S.st.max = Math.max(100, Math.round(v / 100) * 100);
         if (s === "steps") S.st.steps = Math.max(2, Math.min(24, v));
         if (s === "secs") S.st.secs = Math.max(1, Math.min(20, v));
         persist(true); e.target.blur(); drawBuild();
@@ -649,6 +649,7 @@
       .mbtn.pr-wrong { color:var(--bad-ink); } .mbtn.pr-wrong:hover { background:var(--bad-soft); border-color:var(--bad-ink); }
       .pr-settings { display:flex; gap:10px 16px; flex-wrap:wrap; align-items:center; font-size:14px; color:var(--muted); }
       .pr-settings input { width:84px; text-align:center; margin:0 4px; }
+      .pr-ends { color:var(--ink); } .pr-ends b { color:var(--accent); }
       .pr-edit { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
       .pr-edit.prize { border-color:var(--here); }
       .pr-ebody { display:grid; grid-template-columns:minmax(220px, 340px) 1fr; gap:14px; align-items:start; }

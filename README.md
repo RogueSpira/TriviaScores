@@ -530,7 +530,7 @@ A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it'
   choose a file (or a picture link), the answer, how it uncovers — **Tiles flip away**, **Blur clears** or **Zooms out**
   (click the picture to pick where the close-up starts) — and 🎁 Prize picture. Drop several pictures on
   "Add a picture" to add them all at once. Set settings: start points, end points, number of steps, seconds per step
-  (default 1,000 → 100 over 8 steps, 3 seconds each).
+  (points drop 100 a step from the start value, never below 100; default 1,000 → 100 over 10 steps, 3 seconds each).
 - **Host**: click a picture → it goes on the TV almost hidden, the buzzers open and it uncovers a step every few
   seconds, points dropping each step. The first buzz pauses it at the points showing. **Right** gives the points
   (🎁 pictures also pull a prize); **Wrong** locks that team out of this picture and the reveal carries on. Also:
@@ -549,3 +549,5 @@ A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it'
   right) at full size; 13+ = two columns, slimmer. The end-of-night reveal works the same way.
 - **Host ↔ Build switch** now redraws the screen you're on (Super Gamble, Picture Reveal and Gamble stayed on the
   other mode's screen until you clicked away and back).
+- **Picture Reveal points** drop exactly 100 a step (no more 150s). Settings are now start points, number of steps and
+  seconds per step; the editor shows where it ends. New sets default to 1,000 → 100 over 10 steps.
