@@ -15,9 +15,11 @@
     view(v) { if (typeof setMode === "function" && document.body.classList.contains("build-mode") && v !== "feud") setMode("host"); if (typeof setView === "function") setView(v); },
     tv(key) { if (document.body.classList.contains("build-mode") && curView() !== "feud") setMode("host"); click(`#tvBar [data-tv="${key}"]`); },
     jtab(t) { go.view("jeopardy"); const b = document.querySelector(`#jpTabs [data-jtab="${t}"]`); if (b && !b.classList.contains("active")) b.click(); },
+    // Jeopardy board ("r1") or the gamble board ("g1"): switch the board in play and open its tool
     jboard(id) {
-      go.jtab("play");
-      const b = document.querySelector(`#jpBoardPick [data-jb="${id}"]`); if (b && !b.classList.contains("on")) b.click();
+      if (document.body.classList.contains("build-mode")) setMode("host");
+      if (window.JSwitch) JSwitch(id, true);
+      go.view(id === "g1" ? "gamble" : "jeopardy");
     },
     ftab(t) { go.view("feud"); click(`#feudTabs [data-ftab="${t}"]`); }
   };
@@ -82,23 +84,18 @@
      Feud has its own steps and ignores the mode; the Wheel is a Host thing. */
   const modeSwitch = $("modeSwitch");
   let mode = "host";
-  const curView = () => { const b = document.querySelector("#viewSwitch button.on"); return b ? b.dataset.view : "wheel"; };
+  const curView = () => { const b = document.querySelector("#viewSwitch button.on"); return b ? b.dataset.view : (document.body.className.match(/\bview-(\w+)/) || [])[1] || "wheel"; };
   const musicEditing = () => { const es = $("editSongsBtn"); return !!es && /done/i.test(es.textContent); };
   // put the open tool on the right screen for the mode
   function applyMode(){
     if (mode === "dev") return;
+    // Host shows tonight's games only (games/night-host.js); the Wheel has nothing to build
+    if (window.Night && Night.fixView(mode)) return;
     const v = curView(), jt = document.querySelector("#jpTabs .jp-tab.active");
     if (mode === "build") {
-      if (v === "wheel") {
-        // the Wheel has nothing to build: go to the tool used last (or Jeopardy)
-        const last = store.get("kavaHostView");
-        origSetView(["jeopardy", "music", "feud", "prizes"].includes(last) ? last : "jeopardy"); return applyMode();
-      }
       if (v === "jeopardy" && (!jt || jt.dataset.jtab === "play")) click('#jpTabs [data-jtab="edit"]');
       if (v === "music" && !musicEditing()) click("#editSongsBtn");
     } else {
-      // the prize inventory is a Build thing (Host pulls prizes from the 🎁 Gachapon button on the On TV strip)
-      if (v === "prizes") { origSetView("jeopardy"); return applyMode(); }
       if (v === "jeopardy" && jt && jt.dataset.jtab !== "play") click('#jpTabs [data-jtab="play"]');
       if (musicEditing()) click("#editSongsBtn");
     }
@@ -110,6 +107,7 @@
     document.body.classList.toggle("dev-mode", mode === "dev");   // testing only: everything shown
     modeSwitch.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
     if (mode !== "dev") store.set("kavaMode", mode);
+    if (window.Night) Night.modeChanged();
     applyMode();
     if (typeof fitTeams === "function") setTimeout(fitTeams, 0);
   }
@@ -150,12 +148,12 @@
       ["#jpResetUsed", "Start the board over", "Only if you need it: <b>Reset board</b> makes every question unused again."]
     ]},
     gambling: { name: "Gambling", steps: [
-      ["#jpBoardPick", "Switch to Gambling", "Gambling has 3 categories with one question each, used twice a night. The category used at the midpoint stays greyed out for the final gamble.", () => go.jboard("g1")],
+      ['#viewSwitch [data-view="gamble"]', "The Gamble tool", "Gambling has 3 categories with one question each, used twice a night: after Round 2 and after Round 3. The category used at the midpoint stays greyed out for the final gamble. (Its questions are a <b>gamble set</b>, made in Build &rarr; Gamble.)", () => go.jboard("g1")],
       ["#jpCatNext", "Reveal the categories", "Reveal the three categories on the TV."],
       ["#jpGrid", "A team picks one", "Click the category the team picks. The TV shows it with <b>Place your wagers!</b>"],
       ["#teamList", "Wagers", "Type each team's wager in its <b>Bid</b> box (right side of each team's bottom line)."],
       [N, "Reveal, answer, score", "Press <b>Reveal question on TV</b>, start the answer timer if you like, then <b>Show answer</b>. Press <b>Won</b> or <b>Lost</b> on each team's Bid line. <b>Done</b> greys the category out."],
-      ["#jpBoardPick", "Back to Jeopardy", "Switch back to <b>Jeopardy</b> to carry on with the main board.", () => go.jboard("r1")]
+      ['#tvBar [data-tv="leaderboard"]', "Then the scores", "After the gamble, show the <b>Leaderboard</b> and move on to the next round."]
     ]},
     music: { name: "Music round", steps: [
       ["#musicOn", "Where the music plays", "<b>TV</b> plays through the cast TV. <b>This laptop</b> plays from the laptop (use this with the Bluetooth speaker).", () => go.view("music")],
@@ -249,42 +247,84 @@
   window.startTour = startTour;
 
   /* ---------- Run sheet ---------- */
-  const SHEET = [
-    { sec: "Before doors", steps: [
+  // Built from tonight's plan (games/night-host.js): Before doors, then each round in order, the gamble after Round 2,
+  // then the final gamble and the finale.
+  const GAME_SHEET = {
+    jeopardy: [
+      ["jboard", "Board on the TV, reveal categories", "Then click questions as teams pick them.", () => { go.jboard("r1"); go.tv("jeopardy"); }, "jeopardy"],
+      ["jplay", "Play the board", "Open buzzers &rarr; Correct / Wrong / Nobody knows &rarr; Done.", () => go.jboard("r1"), "jeopardy"]
+    ],
+    music: [
+      ["music", "Music round", "Play each song, mark T / A / Y, then <b>Add all to scores</b>.", () => go.view("music"), "music"]
+    ],
+    feud: [
+      ["survey", "Survey QR (go live)", "Press <b>Go live</b> on tonight's survey and put the Survey QR on the TV.", () => { go.ftab("collect"); go.tv("qr:survey"); }, "feud"],
+      ["build", "Build the board from the answers", "Auto-consolidate, tidy up, <b>Lock for play</b>.", () => go.ftab("build"), "feud"],
+      ["fplay", "Play the Feud", "Load to TV &rarr; Open buzzers &rarr; &#10003; Correct / Wrong &rarr; Next race.", () => go.ftab("play"), "feud"]
+    ]
+  };
+  const TOUR_OF = { jeopardy: "jeopardy", music: "music", feud: "feud", gamble: "gambling" };
+  // games from the games folder: their sheet steps ({ key, title, text, go(api) }) and tour ({ name, steps })
+  function moduleSteps(g){
+    const view = Night.viewOf(g);
+    return (g.sheet || []).map(st => [st.key, st.title, st.text || "", () => { go.view(view); if (st.go) { try { st.go(Night.api(g)); } catch (e) {} } }, g.tour ? "g-" + g.id : null]);
+  }
+  function moduleTours(){
+    if (!window.KavaGames) return;
+    KavaGames.modules().forEach(g => {
+      if (!g.tour || TOURS["g-" + g.id]) return;
+      const view = Night.viewOf(g);
+      TOURS["g-" + g.id] = { name: g.tour.name || g.name, steps: (g.tour.steps || []).map((st, i) => i === 0 ? [st[0] || N, st[1], st[2], () => go.view(view)] : [st[0] || N, st[1], st[2]]) };
+    });
+  }
+  function buildSheet(){
+    const rounds = window.Night ? Night.rounds() : ["jeopardy", "music", "feud"];
+    const name = id => (window.KavaGames && KavaGames.get(id) || { name: id }).name;
+    const before = [
       ["tv", "Get the TV screen up", "<b>Use the bookmark on the TV</b> (smoothest), or press <b>Open &#8599;</b> here and cast that tab. Then click once on the TV screen so it can play sound.", () => click("#openTvBtn"), "start"],
       ["reset", "Reset for tonight", "Hides every board and Feud answer, closes buzzers, puts Starting Soon on the TV. Teams and scores stay.", () => click("#hideAllBtn"), "start"],
       ["newnight", "New teams? Start a new night", "If last week's teams are still listed, <b>New night</b> clears them (with phone buzzers, teams re-join with the QR).", () => click("#newNightBtn"), "finale"],
       ["soon", "Starting Soon on the TV", "While people arrive.", () => go.tv("title:soon"), "start"],
       ["join", "Join QR on the TV", "Teams scan, type a team name and appear on the right.", () => go.tv("qr:join"), "start"],
-      ["prizes", "Check the prize inventory", "The number on <b>&#127873; Prizes</b> (top of the team panel) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"],
-      ["load", "Pick tonight's Jeopardy board", "Choose it in <b>Tonight's board</b> at the top of Jeopardy.", () => { go.view("jeopardy"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "jeopardy"]
-    ]},
-    { sec: "Jeopardy", steps: [
-      ["jboard", "Board on the TV, reveal categories", "Then click questions as teams pick them.", () => { go.jboard("r1"); go.tv("jeopardy"); }, "jeopardy"],
-      ["jplay", "Play the board", "Open buzzers &rarr; Correct / Wrong / Nobody knows &rarr; Done.", () => go.jboard("r1"), "jeopardy"]
-    ]},
-    { sec: "Midpoint gamble", steps: [
-      ["g1", "Gambling: reveal, pick, wager", "Switch to Gambling, reveal the 3 categories, a team picks one, wagers go on the Bid lines.", () => { go.jboard("g1"); go.tv("jeopardy"); }, "gambling"],
-      ["lb1", "Leaderboard on the TV", "Show the standings.", () => go.tv("leaderboard"), "finale"]
-    ]},
-    { sec: "Music", steps: [
-      ["music", "Music round", "Play each song, mark T / A / Y, then <b>Add all to scores</b>.", () => go.view("music"), "music"]
-    ]},
-    { sec: "Feud", steps: [
-      ["survey", "Survey QR (go live)", "Press <b>Go live</b> on tonight's survey and put the Survey QR on the TV.", () => { go.ftab("collect"); go.tv("qr:survey"); }, "feud"],
-      ["build", "Build the board from the answers", "Auto-consolidate, tidy up, <b>Lock for play</b>.", () => go.ftab("build"), "feud"],
-      ["fplay", "Play the Feud", "Load to TV &rarr; Open buzzers &rarr; &#10003; Correct / Wrong &rarr; Next race.", () => go.ftab("play"), "feud"]
-    ]},
-    { sec: "Final gamble & finale", steps: [
-      ["g2", "Final gamble", "Gambling again, from the two categories left.", () => { go.jboard("g1"); go.tv("jeopardy"); }, "gambling"],
+      ["prizes", "Check the prize inventory", "The number on <b>&#127873; Prizes</b> (top of the team panel) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"]
+    ];
+    if (rounds.includes("jeopardy")) before.push(["load", "Tonight's Jeopardy board", "Check <b>Tonight's board</b> at the top of Jeopardy (the night plan loads it by itself).", () => { go.view("jeopardy"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "jeopardy"]);
+    before.push(["gset", "Tonight's gamble set", "Check <b>Tonight's gamble set</b> at the top of Gamble (the night plan loads it by itself).", () => { go.view("gamble"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "gambling"]);
+    const out = [{ sec: "Before doors", steps: before }];
+    rounds.forEach((id, i) => {
+      if (id) {
+        const g = KavaGames.get(id);
+        const steps = g && g.builtin ? (GAME_SHEET[id] || []) : g ? moduleSteps(g) : [];
+        out.push({ sec: "Round " + (i + 1) + " \u2014 " + name(id), steps: steps.map(st => ["r" + (i + 1) + "-" + st[0]].concat(st.slice(1))) });
+      }
+      if (i === 1) out.push({ sec: "Midpoint gamble", steps: [
+        ["g1", "Gamble: reveal, pick, wager", "Open <b>Gamble</b>, reveal the 3 categories, a team picks one, wagers go on the Bid lines.", () => { go.jboard("g1"); go.tv("gamble"); }, "gambling"],
+        ["lb1", "Leaderboard on the TV", "Show the standings.", () => go.tv("leaderboard"), "finale"]
+      ]});
+    });
+    out.push({ sec: "Final gamble & finale", steps: [
+      ["g2", "Final gamble", "Gamble again, from the two categories left.", () => { go.jboard("g1"); go.tv("gamble"); }, "gambling"],
       ["reveal", "The reveal", "Reveal on the TV, then <b>Reveal last place</b> up to 1st.", () => go.tv("reveal"), "finale"]
-    ]}
-  ];
+    ]});
+    return out;
+  }
+  function tourKeys(){
+    moduleTours();
+    const rounds = window.Night ? Night.rounds() : [];
+    const keys = ["start"];
+    rounds.forEach((id, i) => {
+      const g = id && window.KavaGames && KavaGames.get(id);
+      if (g) keys.push(g.builtin ? TOUR_OF[id] : (TOURS["g-" + id] ? "g-" + id : null));
+      if (i === 1) keys.push("gambling");
+    });
+    keys.push("finale");
+    return keys.filter((k, i) => k && TOURS[k] && keys.indexOf(k) === i);
+  }
   const drawer = document.createElement("aside");
   drawer.className = "help-drawer"; drawer.id = "runSheet";
   drawer.innerHTML = `<div class="help-head"><h2>&#128203; Run sheet</h2><button id="rsClear" title="Untick everything">Clear ticks</button><button id="rsClose">Close</button></div>
     <div class="help-body"><div class="rs-sec gold">Tutorials &mdash; point at the real buttons</div>
-      <div class="rs-tours">${Object.entries(TOURS).map(([k, t]) => `<button data-tour="${k}">${t.name}</button>`).join("")}</div>
+      <div class="rs-tours" id="rsTours"></div>
       <div id="rsBody"></div></div>`;
   document.body.appendChild(drawer);
   const rsTab = document.createElement("button");
@@ -296,8 +336,11 @@
     let t = null; try { t = JSON.parse(store.get("kavaRunSheet") || "null"); } catch (e) {}
     return t && t.day === today() ? t : { day: today(), done: {} };   // ticks reset on a new day
   }
+  let SHEET = [];
   function renderSheet() {
     const t = ticks();
+    SHEET = buildSheet();
+    $("rsTours").innerHTML = tourKeys().map(k => `<button data-tour="${k}">${TOURS[k].name}</button>`).join("");
     $("rsBody").innerHTML = SHEET.map(g => `<div class="rs-sec">${g.sec}</div>` + g.steps.map(([k, title, d, , tk]) => `
       <div class="rs-step ${t.done[k] ? "done" : ""}" data-k="${k}">
         <input type="checkbox" ${t.done[k] ? "checked" : ""} aria-label="Done">

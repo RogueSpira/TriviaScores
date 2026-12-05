@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07141a">
 <title>Kava Host Remote</title>
+<script src="games/registry.js"></script>
 <style>
   :root {
     --bg:#07141a; --panel:#0f2830; --panel-2:#143540; --line:#1f4a52; --accent:#45DBE0; --on-accent:#000;
@@ -20,7 +21,7 @@
   .conn { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
   .dot { width:10px; height:10px; border-radius:50%; background:#5b6b70; }
   .dot.on { background:#3cdc5a; box-shadow:0 0 8px rgba(60,220,90,.7); }
-  nav { position:fixed; left:0; right:0; bottom:0; z-index:6; display:grid; grid-template-columns:repeat(4, 1fr); background:var(--panel);
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:6; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; background:var(--panel);
     border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); gap:6px; }
   nav button { background:transparent; border:0; color:var(--muted); font-weight:700; font-size:13px; padding:10px 4px; border-radius:10px; }
   nav button.on { background:var(--accent); color:var(--on-accent); }
@@ -119,6 +120,7 @@
   <section id="tab-jeop" hidden></section>
   <section id="tab-music" hidden></section>
   <section id="tab-feud" hidden></section>
+  <section id="tab-game" hidden></section>
 </main>
 
 <nav id="nav" hidden>
@@ -193,10 +195,31 @@ function send(cmd){
 const J = (fn, ...args) => send({ a: "j", fn, args });
 
 /* ---------- tabs ---------- */
+// Tabs follow tonight's plan (the laptop sends it): TV, then each round's game in order. Jeopardy's tab also runs
+// the gamble rounds (it's labelled "Gamble" when Jeopardy isn't on tonight). Games from the games folder get a tab each.
+function navTabs(){
+  const night = view && view.night, r = night ? night.rounds : ["jeopardy", "music", "feud"];
+  const tabs = [["tv", "TV"]], name = id => (window.KavaGames && KavaGames.get(id) || { name: id }).name;
+  const jeopTab = () => { if (!tabs.some(t => t[0] === "jeop")) tabs.push(["jeop", r.includes("jeopardy") ? "Jeopardy &amp; Gamble" : "Gamble"]); };
+  r.forEach((id, i) => {
+    if (id === "jeopardy") jeopTab();
+    else if (id === "music" || id === "feud") tabs.push([id, name(id)]);
+    else if (id && night && night.games[id]) tabs.push(["g:" + id, esc(name(id))]);
+    if (i === 1) jeopTab();
+  });
+  jeopTab();
+  return tabs;
+}
+function paintNav(){
+  const tabs = navTabs(), html = tabs.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  if ($("nav").dataset.sig !== html) { $("nav").dataset.sig = html; $("nav").innerHTML = html; }
+  if (view && !tabs.some(t => t[0] === tab)) setTab(tabs[1] ? tabs[1][0] : "tv");
+}
 function setTab(t){
   tab = t; store.set("kavaRemoteTab", t);
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   ["tv", "jeop", "music", "feud"].forEach(x => $("tab-" + x).hidden = x !== t);
+  $("tab-game").hidden = !/^g:/.test(t);
   clearInterval(feudTimer); feudTimer = null;
   if (t === "feud") { loadFeud(); feudTimer = setInterval(loadFeud, 2500); }
   renderAll();
@@ -207,12 +230,28 @@ $("nav").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) setTa
 function paint(id, html){ const el = $(id); if (el._h === html) return; el._h = html; el.innerHTML = html; tick(); }
 function renderAll(){
   paintConn();
+  if (view) paintNav();
   if (!view) { paint("tab-" + tab, `<div class="card"><div class="note">Waiting for the laptop&hellip; open the scores page on the laptop and connect the buzzers with the PIN.</div></div>`); return; }
   if (tab === "tv") renderTV();
   else if (tab === "jeop") renderJeop();
   else if (tab === "music") renderMusic();
   else if (tab === "feud") renderFeud();
+  else if (/^g:/.test(tab)) renderGame(tab.slice(2));
 }
+/* ---------- games from the games folder: cards of buttons the game's remote.view() describes ---------- */
+function renderGame(id){
+  const g = view.night && view.night.games[id];
+  if (!g) { paint("tab-game", `<div class="card"><div class="note">This game isn't on tonight's plan.</div></div>`); return; }
+  const v = g.view || {};
+  paint("tab-game", (v.cards || []).map(c => `<div class="card">${c.title ? `<div class="lbl">${esc(c.title)}</div>` : ""}
+    ${c.text ? `<div class="side"><div class="t">${esc(c.text)}</div></div>` : ""}${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}
+    ${(c.buttons || []).length ? `<div class="tvgrid">${c.buttons.map(b => `<button class="b ${b[3] || ""}" data-gfn="${esc(b[1])}" data-gargs="${esc(JSON.stringify(b[2] || []))}">${esc(b[0])}</button>`).join("")}</div>` : ""}</div>`).join(""));
+}
+$("tab-game").onclick = e => {
+  const b = e.target.closest("[data-gfn]"); if (!b) return;
+  let args = []; try { args = JSON.parse(b.dataset.gargs || "[]"); } catch(err) {}
+  send({ a: "g", game: tab.slice(2), fn: b.dataset.gfn, args });
+};
 
 /* ---------- TV ---------- */
 const TV_BTNS = [["Start"], ["title:soon", "Starting Soon"], ["title:night", "Trivia Night"],
@@ -222,9 +261,11 @@ const TV_BTNS = [["Start"], ["title:soon", "Starting Soon"], ["title:night", "Tr
 function renderTV(){
   const tv = view.tv || {};
   const key = tv.display === "title" ? "title:" + tv.title : tv.display === "qr" ? "qr:" + tv.qr : tv.display;
-  paint("tab-tv", `<div class="card"><div class="lbl">On TV</div><div class="tvgrid">` +
-    TV_BTNS.map(b => b.length === 1 ? `<div class="cap">${b[0]}</div>`
-      : `<button class="b ${key === b[0] ? "on" : ""}" data-tv="${b[0]}">${b[1]}</button>`).join("") +
+  // the laptop sends tonight's On TV buttons (only tonight's games, in night order); older laptops: the fixed list
+  const groups = Array.isArray(view.tvBtns) && view.tvBtns.length ? view.tvBtns.filter(g => g.cap !== "Finale")
+    .map(g => `<div class="cap">${esc(g.cap)}</div>` + g.btns.filter(b => b[0] !== "reveal").map(b => `<button class="b ${b[2] ? "on" : ""}" data-tv="${esc(b[0])}">${esc(b[1])}</button>`).join("")).join("")
+    : TV_BTNS.map(b => b.length === 1 ? `<div class="cap">${b[0]}</div>` : `<button class="b ${key === b[0] ? "on" : ""}" data-tv="${b[0]}">${b[1]}</button>`).join("");
+  paint("tab-tv", `<div class="card"><div class="lbl">On TV</div><div class="tvgrid">` + groups +
     `</div><div class="note">The leaderboard reveal and scoring stay on the laptop.</div></div>` + gachaHTML());
 }
 // 🎁 Gachapon: a bonus prize pull for a team (plays over whatever the TV shows). Tap Pull for… then the team.

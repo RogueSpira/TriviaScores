@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kava &amp; Co. Trivia — Screen</title>
+<script src="games/registry.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Shrikhand&family=Fredoka:wght@500;600;700&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
@@ -465,6 +466,7 @@
   .live-dot { position:fixed; top:1.5vh; right:2vw; width:1.2vh; height:1.2vh; border-radius:50%; background:var(--lime); opacity:.4; transition:opacity .3s; }
   .live-dot.ping { opacity:1; }
   .hidden, [hidden] { display:none !important; }
+  .game-view { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
 </style>
 </head>
 <body>
@@ -499,6 +501,9 @@
 
   <!-- TITLE SCREEN VIEW -->
   <div id="titleView" class="title-view hidden"></div>
+
+  <!-- GAMES FROM THE GAMES FOLDER (display "g:<id>"; each game draws in here with its tv.render) -->
+  <div id="gameView" class="game-view hidden"></div>
 
   <!-- JEOPARDY VIEW -->
   <div id="jeopView" class="jp-view hidden"><div id="jpRoot"></div></div>
@@ -775,12 +780,31 @@ function showView(display){
   lastJpSig = "";
   lastTitleSig = "";
   feudView.classList.toggle("hidden", display !== "feud");
+  document.getElementById("gameView").classList.toggle("hidden", !/^g:/.test(display));
+  lastGameN = null;
   lastSongSig = ""; lastQrSig = ""; lastFeudSig = ""; lastStrikeEvent = null; prevRevealed = {};
   // force re-render of whichever is now visible
   lastLbSig = ""; lastWheelSig = "";
 }
 
 let spinEndsAt = 0;
+
+/* ---------- games from the games folder ---------- */
+// The laptop sends a picture with api.tv.show(data); the game's tv.render(box, data, H) draws it. It's called when the TV
+// switches to the game and whenever a new picture arrives (H.isNew = true then; false when only the TV re-drew).
+let lastGameN = null;
+const gameCss = new Set();
+function renderGameTV(id, gp){
+  const g = window.KavaGames && KavaGames.get(id), box = document.getElementById("gameView");
+  if (!g || !g.tv || !g.tv.render) { if (lastGameN !== "none") { box.innerHTML = `<div class="empty">This game isn't installed on this screen.</div>`; lastGameN = "none"; } return; }
+  if (g.tv.css && !gameCss.has(id)) { const st = document.createElement("style"); st.textContent = g.tv.css; document.head.appendChild(st); gameCss.add(id); }
+  const mine = gp && gp.game === id ? gp : null, n = mine ? mine.n : 0;
+  if (n === lastGameN) return;
+  const isNew = lastGameN !== null && n !== lastGameN;
+  lastGameN = n;
+  const H = { esc: escapeHtml, ding, chime, buzzer, fanfare, confetti, mannyParty, isNew, teams: () => latestTeams.slice() };
+  try { g.tv.render(box, mine ? mine.data : null, H); } catch (e) { console.warn(id, e); }
+}
 
 async function tick(){
   let data;
@@ -798,7 +822,7 @@ async function tick(){
   }
 
   // display switch from host
-  showView(["wheel", "song", "qr", "feud", "title", "reveal", "jeopardy"].includes(data.display) ? data.display : "leaderboard");
+  showView(["wheel", "song", "qr", "feud", "title", "reveal", "jeopardy"].includes(data.display) || /^g:[a-z0-9-]+$/.test(data.display || "") ? data.display : "leaderboard");
   if (typeof data.now === "number") serverOffset = data.now - Date.now();
   checkGacha(data.gacha);   // prize pulls show over whatever the TV is showing
   if (data.links && data.links.feud) feudBase = data.links.feud.replace(/\/+$/, "");
@@ -818,6 +842,8 @@ async function tick(){
     renderJeopardyTV(data.jeopardyTV);
   } else if (currentDisplay === "feud") {
     await feudTick();
+  } else if (/^g:/.test(currentDisplay)) {
+    renderGameTV(currentDisplay.slice(2), data.gplay);
   } else {
     // keep the wheel drawn with current teams when idle (never mid-spin)
     const active = latestTeams.filter(t => !t.out);

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Team Wheel &amp; Scoreboard</title>
+<script src="games/registry.js"></script>
 <style>
   :root {
     --bg: #07141a;
@@ -752,7 +753,8 @@
 
   /* ---- Jeopardy ---- */
   #jeopStage { justify-content: flex-start; align-items: stretch; padding: 14px 24px 20px; overflow-y: auto; gap: 12px; }
-  .jp-boardpick { display: flex; align-items: center; gap: 8px; }
+  /* Jeopardy and Gamble share the same tool: only the settings for the open one show */
+  body.view-gamble .jp-r-only, body.view-jeopardy .jp-g-only { display: none !important; }
   .jp-catctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .jp-catstatus { font-size: 13px; color: var(--muted); margin-right: auto; }
   .jp-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -906,41 +908,48 @@
       </div>
       <div id="tvBar" role="group" aria-label="What the TV shows">
         <!-- left to right in the order a night runs -->
-        <div class="tvcol">
+        <!-- data-game groups are tonight's games: in Host mode only tonight's show, in night order (games/night-host.js) -->
+        <div class="tvcol" data-slot="start">
           <span class="tvcap">Start</span>
           <div class="tvgrp">
             <button data-tv="title:soon" title="Before trivia starts, while people arrive">Starting Soon</button>
             <button data-tv="title:night" title="Title screen for between rounds or breaks">Trivia Night</button>
+            <button data-tv="qr:join" title="QR for teams to join on their phones and get a buzzer (works all night)">Join QR</button>
           </div>
         </div>
-        <div class="tvcol">
+        <div class="tvcol" data-game="jeopardy">
           <span class="tvcap">Jeopardy</span>
           <div class="tvgrp">
-            <button data-tv="qr:join" title="QR for teams to join on their phones and get a buzzer (works all night)">Join QR</button>
             <button data-tv="jeopardy" title="The Jeopardy board (clicking a question in Jeopardy &rarr; Play also puts it up)">Board</button>
           </div>
         </div>
-        <div class="tvcol">
+        <div class="tvcol" data-game="gamble">
+          <span class="tvcap">Gamble</span>
+          <div class="tvgrp">
+            <button data-tv="gamble" title="The gamble board: 3 categories (after Round 2, and again after Round 3)">Gamble board</button>
+          </div>
+        </div>
+        <div class="tvcol" data-slot="scores">
           <span class="tvcap">Scores</span>
           <div class="tvgrp">
             <button data-tv="leaderboard" class="on" title="Current standings — use any time">Leaderboard</button>
             <button data-tv="wheel" title="The team wheel (spinning also puts it on the TV)">Wheel</button>
           </div>
         </div>
-        <div class="tvcol">
+        <div class="tvcol" data-game="music">
           <span class="tvcap">Music</span>
           <div class="tvgrp">
             <button data-tv="song" title="The &ldquo;Song N&rdquo; card (playing a clip in Music puts it up automatically)">Song 1</button>
           </div>
         </div>
-        <div class="tvcol">
+        <div class="tvcol" data-game="feud">
           <span class="tvcap">Feud</span>
           <div class="tvgrp">
             <button data-tv="qr:survey" title="Step 1: QR for the Feud survey on phones">Survey QR</button>
             <button data-tv="feud" title="Step 2: the Feud board (Load to TV in Feud &rarr; Play also puts it up)">Feud board</button>
           </div>
         </div>
-        <div class="tvcol">
+        <div class="tvcol" data-slot="finale">
           <span class="tvcap">Finale</span>
           <div class="tvgrp">
             <button data-tv="reveal" title="End of the night: every team starts hidden, then reveal last place up to 1st">Reveal</button>
@@ -969,16 +978,13 @@
       </div>
     </nav>
     <div class="subbar" id="subbar">
-      <div class="sub" data-for="jeopardy" hidden>
+      <div class="sub" data-for="jeopardy gamble" hidden>
         <div class="seg build-only" id="jpTabs">
           <button class="jp-tab active dev-only" data-jtab="play">Play</button>
           <button class="jp-tab" data-jtab="edit">Edit questions</button>
           <button class="jp-tab" data-jtab="lib">Saved boards</button>
         </div>
-        <div class="sub-grp jp-boardpick"><span class="sub-lbl">Board</span>
-          <div class="seg" id="jpBoardPick"><button data-jb="r1">Jeopardy</button><button data-jb="g1">Gambling</button></div>
-        </div>
-        <label class="sub-grp host-only jp-tonight" title="Boards are made ahead of time in Build mode">Tonight's board
+        <label class="sub-grp host-only jp-tonight" title="Made ahead of time in Build mode"><span id="jpTonightLbl">Tonight's board</span>
           <select id="jpTonight"><option value="">Loading&hellip;</option></select></label>
         <span class="jp-gamename build-only" id="jpGameName"></span>
       </div>
@@ -1019,6 +1025,7 @@
 
 
   <div class="stage gacha-stage" id="prizeStage" hidden></div>
+  <div class="stage gstage night-stage" id="nightStage" data-view="night" hidden></div>
 
   <div class="stage music-stage" id="musicStage" hidden>
     <div class="music-head">
@@ -1064,10 +1071,10 @@
     <section id="jpEdit" hidden>
       <div class="jp-settings">
         <label>Board name <input type="text" id="jpName" maxlength="40"></label>
-        <label title="The countdown you can start during a Gamble question">Gamble answer timer <input type="number" id="jpTimer" min="5" max="120"> sec</label>
-        <label title="Seconds a team gets to answer after it buzzes in (counts down on the TV and phones; 0 = no timer)">Buzz-in answer time <input type="number" id="jpAnswerSecs" min="0" max="60" step="1"> sec</label>
-        <label title="A team that presses its buzzer before you open the buzzers can't buzz again for this long">Early-buzz lockout <input type="number" id="jpLockout" min="0" max="5" step="0.25"> sec</label>
-        <label title="On: the buzzers open as soon as a clue goes on the TV. Off: you press Open buzzers when you've finished reading."><input type="checkbox" id="jpAutoOpen"> Open buzzers as soon as a clue goes up</label>
+        <label class="jp-g-only" title="The countdown you can start during a Gamble question">Gamble answer timer <input type="number" id="jpTimer" min="5" max="120"> sec</label>
+        <label class="jp-r-only" title="Seconds a team gets to answer after it buzzes in (counts down on the TV and phones; 0 = no timer)">Buzz-in answer time <input type="number" id="jpAnswerSecs" min="0" max="60" step="1"> sec</label>
+        <label class="jp-r-only" title="A team that presses its buzzer before you open the buzzers can't buzz again for this long">Early-buzz lockout <input type="number" id="jpLockout" min="0" max="5" step="0.25"> sec</label>
+        <label class="jp-r-only" title="On: the buzzers open as soon as a clue goes on the TV. Off: you press Open buzzers when you've finished reading."><input type="checkbox" id="jpAutoOpen"> Open buzzers as soon as a clue goes up</label>
       </div>
       <div class="jp-values" id="jpValues">
         <span class="hdr-lbl">Values</span>
@@ -1261,6 +1268,7 @@
 </aside>
 
 <script src="gacha-host.js" defer></script>
+<script src="games/night-host.js" defer></script>
 <script src="host-help.js" defer></script>
 <script type="module" src="buzz-host.js"></script>
 <script type="module" src="remote-host.js"></script>
@@ -1388,7 +1396,7 @@ async function loadState(){
     if (data.music && Array.isArray(data.music.songs)) music = normalizeMusic(data.music);
     if (data.display === "wheel" || data.display === "song") tvDisplay = data.display;
     if (data.song && data.song.n) tvSong = data.song.n;
-    if (["feud", "qr", "title", "reveal", "jeopardy"].includes(data.display)) tvDisplay = data.display;
+    if (["feud", "qr", "title", "reveal", "jeopardy"].includes(data.display) || /^g:/.test(data.display || "")) tvDisplay = data.display;
     if (data.reveal && Array.isArray(data.reveal.order)) reveal = { order: data.reveal.order, shown: data.reveal.shown || 0 };
     if (data.title === "soon" || data.title === "night") tvTitle = data.title;
     if (data.qr && data.qr.kind) tvQrKind = data.qr.kind;
@@ -1741,11 +1749,15 @@ function syncScores() {
 /* ---------- Phone remote (remote.html → remote-host.js → here) ----------
    The phone presses buttons; this laptop does the work, so points, history and the TV stay in one place. */
 window.remoteView = function(){
-  const v = { tool: musicMode ? "music" : feudMode ? "feud" : jeopMode ? "jeopardy" : "wheel",
+  const v = { tool: musicMode ? "music" : feudMode ? "feud" : jeopMode ? "jeopardy" : (document.body.className.match(/\bview-(g-[\w-]+)/) || [])[1] ? "game" : "wheel",
     tv: { display: tvDisplay, title: tvTitle, qr: tvQrKind, song: tvSong },
     feudBase: (links.feud || "https://kavafeud.netlify.app").replace(/\/+$/, ""),
     teams: teams.map(t => ({ id: t.id, name: t.name, color: t.color, score: t.score })) };
   v.gacha = window.Gacha ? Gacha.remoteView() : null;
+  // tonight's games (tabs on the phone) and the On TV buttons the laptop shows tonight
+  v.night = window.Night ? Night.remoteView() : null;
+  v.tvBtns = [...tvBar.querySelectorAll(".tvcol")].filter(c => !c.hidden).map(c => ({ cap: (c.querySelector(".tvcap") || {}).textContent || "",
+    btns: [...c.querySelectorAll("button[data-tv]")].map(b => [b.dataset.tv, b.textContent, b.classList.contains("on")]) }));
   v.jeop = window.jeopRemoteView ? window.jeopRemoteView() : null;
   v.feudTurn = window.feudRemoteView ? window.feudRemoteView() : null;
   const pl = typeof playing !== "undefined" && playing;
@@ -1762,7 +1774,7 @@ window.remoteRun = function(cmd){
   if (document.body.classList.contains("build-mode") && typeof window.setHostMode === "function") window.setHostMode("host");
   const args = Array.isArray(cmd.args) ? cmd.args : [];
   if (cmd.a === "tv") {
-    const b = tvBar.querySelector(`button[data-tv="${String(cmd.key || "").replace(/[^a-z:]/g, "")}"]`);
+    const b = tvBar.querySelector(`button[data-tv="${String(cmd.key || "").replace(/[^a-z0-9:-]/g, "")}"]`);
     if (b) b.click();
   } else if (cmd.a === "j" && window.JRemote && typeof JRemote[cmd.fn] === "function") {
     if (!jeopMode) setView("jeopardy");
@@ -1771,6 +1783,8 @@ window.remoteRun = function(cmd){
     if (!musicMode) setView("music");
     if (cmd.fn === "play") { const s = music.songs[Number(args[0]) - 1]; if (s) playSong(s); }
     else if (cmd.fn === "stop") { if (playing) stopClip(); }
+  } else if (cmd.a === "g" && window.Night) {
+    Night.remoteRun(String(cmd.game || ""), String(cmd.fn || ""), args);
   } else if (cmd.a === "gacha" && window.Gacha) {
     Gacha.remoteRun(String(cmd.fn || ""), args);
   } else if (cmd.a === "f") {
@@ -1974,6 +1988,7 @@ document.getElementById("hideAllBtn").onclick = async () => {
   if (window.Buzz && Buzz.isOn()) Buzz.idle();
   const soon = tvBar.querySelector('[data-tv="title:soon"]'); if (soon) soon.click();
   if (window.FTurn) await FTurn.resetNight();
+  if (window.Night) Night.resetGames();   // games from the games folder (their reset(api), if they have one)
   toast("Reset for tonight: everything's hidden");
 };
 document.getElementById("newNightBtn").onclick = () => {
@@ -2040,6 +2055,7 @@ function normalizeJeopardy(j){
     buzz: { auto: bz.auto === true, lockout: Number.isFinite(Number(bz.lockout)) && bz.lockout !== undefined && bz.lockout !== null ? Number(bz.lockout) : 0.5,
       answer: Number.isFinite(Number(bz.answer)) && bz.answer !== undefined && bz.answer !== null ? Number(bz.answer) : 10 } };
   out.game = (j && j.game && j.game.id) ? { id: j.game.id, name: j.game.name || "Untitled board" } : null;
+  out.gset = (j && j.gset && j.gset.id) ? { id: j.gset.id, name: j.gset.name || "Untitled set" } : null;
   JB_IDS.forEach(id => {
     const b = (j && j.boards && j.boards[id]) || {}, base = blankJBoard(id);
     out.boards[id] = {
@@ -2077,23 +2093,32 @@ function setView(view) {
   feudStage.hidden = view !== "feud";
   feudMode = view === "feud";
   document.getElementById("prizeStage").hidden = view !== "prizes";
-  document.getElementById("jeopStage").hidden = view !== "jeopardy";
-  jeopMode = view === "jeopardy";
+  document.querySelectorAll(".gstage").forEach(st => { st.hidden = st.dataset.view !== view; });
+  document.getElementById("jeopStage").hidden = view !== "jeopardy" && view !== "gamble";
+  jeopMode = view === "jeopardy" || view === "gamble";
   viewSwitch.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
-  document.querySelectorAll("#subbar .sub").forEach(x => { x.hidden = x.dataset.for !== view; });
-  ["jeopardy", "music", "feud", "wheel", "prizes"].forEach(v => document.body.classList.toggle("view-" + v, v === view));
+  document.querySelectorAll("#subbar .sub").forEach(x => { x.hidden = !String(x.dataset.for || "").split(" ").includes(view); });
+  ["jeopardy", "gamble", "music", "feud", "wheel", "prizes", "night"].forEach(v => document.body.classList.toggle("view-" + v, v === view));
+  document.body.classList.toggle("view-game", /^g-/.test(view));
   try { localStorage.setItem("kavaHostView", view); } catch(e) {}
   if (musicMode) { paintMusicOn(); if (musicOn === "laptop") loadYouTubeAPI(); renderMusic(); }
   if (feudMode) feudOpened();
   if (jeopMode) renderJeopardy();
   if (view === "prizes" && window.Gacha) Gacha.opened();
+  if (window.Night) Night.viewOpened(view);
   fitTeams();
 }
-viewSwitch.querySelectorAll("button").forEach(b => b.onclick = () => setView(b.dataset.view));
+viewSwitch.addEventListener("click", e => {
+  const b = e.target.closest("button[data-view]"); if (!b) return;
+  const v = b.dataset.view;
+  // Host mode: the Jeopardy / Gamble tabs also switch which board is in play (so the laptop and TV agree)
+  if ((v === "jeopardy" || v === "gamble") && window.JSwitch && document.body.classList.contains("host-mode")) JSwitch(v === "gamble" ? "g1" : "r1");
+  setView(v);
+});
 // belt and braces: if anything (focus, scrolling to a card) nudges the page itself, put it back so the header stays put
 window.addEventListener("scroll", () => { if (innerWidth > 820 && (window.scrollY || window.scrollX)) window.scrollTo(0, 0); });
 // open on the tool used last (once everything on the page is set up)
-window.addEventListener("load", () => { let v = null; try { v = localStorage.getItem("kavaHostView"); } catch(e) {} if (v && v !== "wheel" && ["jeopardy", "music", "feud", "prizes"].includes(v)) setView(v); });
+window.addEventListener("load", () => { let v = null; try { v = localStorage.getItem("kavaHostView"); } catch(e) {} if (v && v !== "wheel" && (["jeopardy", "gamble", "music", "feud", "prizes", "night"].includes(v) || /^g-/.test(v))) setView(v); });
 
 // Control what the TV (scores-board.html) displays: leaderboard or wheel.
 // "song" = the TV's big "Song N" card for the music round (set automatically by ▶).
@@ -2109,6 +2134,7 @@ const tvBar = document.getElementById("tvBar");
 function updateTVLabel(){
   const key = tvDisplay === "title" ? "title:" + tvTitle
     : tvDisplay === "qr" ? "qr:" + tvQrKind
+    : tvDisplay === "jeopardy" ? (typeof jp !== "undefined" && jIsGamble(jp.board) ? "gamble" : "jeopardy")
     : tvDisplay;
   tvBar.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tv === key));
   tvBar.querySelector('[data-tv="song"]').textContent = "Song " + (tvSong || 1);
@@ -2151,6 +2177,8 @@ tvBar.addEventListener("click", e => {
   if (!b) return;
   const [mode, sub] = b.dataset.tv.split(":");
   if (mode === "title") setTVDisplay("title", sub);
+  else if (mode === "jeopardy" || mode === "gamble") { if (window.JSwitch) JSwitch(mode === "gamble" ? "g1" : "r1", true); setTVDisplay("jeopardy"); }
+  else if (mode === "g") { if (window.Night) Night.showGameOnTV(sub); else setTVDisplay("g:" + sub); }
   else if (mode === "reveal") startReveal();
   else if (mode === "song") setTVDisplay("song", tvSong || 1);
   else if (mode === "qr" && sub === "survey") setTVDisplay("qr", { url: feudSurveyUrl(), label: "Scan to take the survey", kind: "survey" });
@@ -2803,14 +2831,15 @@ wheel.onclick = spin;
     if (tab === "lib") fetchLib();
     renderJeopardy();
   };
-  $("jpBoardPick").onclick = e => {
-    const b = e.target.closest("[data-jb]"); if (!b) return;
-    if (tab === "edit") { editBoard = b.dataset.jb; editCat = 0; renderJeopardy(); return; }
-    if (b.dataset.jb === jp.board) return;
-    jp.board = b.dataset.jb; jp.cell = null; jp.cats = 0; jp.stage = "question";
+  // Which board is in play ("r1" Jeopardy / "g1" Gamble). The laptop's Jeopardy and Gamble tabs and the TV's
+  // Board / Gamble buttons switch it; force = switch even outside the Play screen (TV buttons).
+  function switchBoard(id, force){
+    if (!["r1", "g1"].includes(id) || id === jp.board || (!force && tab !== "play")) return;
+    jp.board = id; jp.cell = null; jp.cats = 0; jp.stage = "question";
     buzzIdle();
     sendJplay({ timer: "stop" });
-  };
+  }
+  window.JSwitch = switchBoard;
   // phone buzzers follow the board: a new clue starts a fresh buzz round (closed unless auto-open is on)
   const BZ = () => (window.Buzz && Buzz.isOn()) ? Buzz : null;
   function buzzIdle(){ const b = BZ(); if (b && (b.state.open || b.order.length || b.state.test)) b.idle(); }
@@ -3377,166 +3406,206 @@ wheel.onclick = spin;
   });
 
   /* ---------- SAVED BOARDS (library) ---------- */
-  // The loaded board (jq) is what you edit and play. If it's in the library, edits are saved back to it automatically.
-  let lib = null, libLoading = false, libBaseline = null, libSaving = false;
+  // Two libraries share this code: Jeopardy boards (Round 1, store trivia-jlib) and gamble sets (the generic game
+  // library, game "gamble"). Which one you see follows the open tool: Jeopardy tab = boards, Gamble tab = sets.
+  // The loaded board/set lives in jq.boards.r1 / jq.boards.g1; edits save back to its library copy automatically.
   const libApi = (action, body) => body
     ? fetch(SCORES_API + "?action=" + action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json())
     : fetch(SCORES_API + "?action=" + action, { cache: "no-store" }).then(r => r.json());
-  const boardsJSON = () => JSON.stringify(jq.boards);
-  async function fetchLib(){
-    libLoading = true;
-    try { const d = await libApi("jlib_list"); lib = d.boards || []; } catch(e) { toast("Couldn't load saved boards"); lib = lib || []; }
-    libLoading = false;
-    if (tab === "lib") renderLib();
+  const KINDS = {
+    jeopardy: { bid: "r1", noun: "board", nouns: "boards", Noun: "Board", total: 25,
+      cur: () => jq.game, setCur: v => { jq.game = v; },
+      list: () => libApi("jlib_list").then(d => (d.boards || []).map(e => Object.assign({}, e, { cats: e.r1 || [] }))),
+      get: id => libApi("jlib_get&id=" + encodeURIComponent(id)).then(d => d.board ? { id: d.board.id, name: d.board.name, board: d.board.boards.r1 } : null),
+      save: (id, name, b) => libApi("jlib_save", { id, name, boards: { r1: b } }),
+      rename: (id, name) => libApi("jlib_rename", { id, name }), del: id => libApi("jlib_delete", { id }), played: id => libApi("jlib_played", { id }),
+      example: "Oct 16 — Halloween" },
+    gamble: { bid: "g1", noun: "set", nouns: "gamble sets", Noun: "Gamble set", total: 3,
+      cur: () => jq.gset, setCur: v => { jq.gset = v; },
+      list: () => libApi("glib_list&game=gamble").then(d => (d.sets || []).map(e => Object.assign({}, e, { cats: String(e.summary || "").split(" · ").filter(Boolean), clues: e.count || 0 }))),
+      get: id => libApi("glib_get&id=" + encodeURIComponent(id)).then(d => d.set ? { id: d.set.id, name: d.set.name, board: d.set.data.board } : null),
+      save: (id, name, b) => libApi("glib_save", { game: "gamble", id, name, data: { board: b } }),
+      rename: (id, name) => libApi("glib_rename", { game: "gamble", id, name }), del: id => libApi("glib_delete", { game: "gamble", id }),
+      played: id => libApi("glib_played", { game: "gamble", id }), example: "December gambles" }
+  };
+  const kindNow = () => document.body.classList.contains("view-gamble") ? "gamble" : "jeopardy";
+  const K = () => KINDS[kindNow()];
+  const libs = { jeopardy: null, gamble: null }, libLoading = {}, baseline = {}, libSaving = {};
+  const boardJSON = k => JSON.stringify(jq.boards[KINDS[k].bid]);
+  async function fetchLib(k){
+    k = k || kindNow(); libLoading[k] = true;
+    try { libs[k] = await KINDS[k].list(); } catch(e) { toast("Couldn't load saved " + KINDS[k].nouns); libs[k] = libs[k] || []; }
+    libLoading[k] = false;
+    if (tab === "lib" && kindNow() === k) renderLib();
     renderTonight();
+    if (window.NightPlan) NightPlan.libsChanged();
   }
-  // Host mode: "Tonight's board" picker (boards are made in Build mode)
+  // Host mode: "Tonight's board / set" picker (made in Build mode)
   function renderTonight(){
     const sel = $("jpTonight"); if (!sel || document.activeElement === sel) return;
-    if (!lib) { if (!libLoading) fetchLib(); return; }
-    const cur = jq.game ? jq.game.id : "";
-    const opts = (cur ? "" : `<option value="">${esc(lib.length ? "Pick tonight's board…" : "No saved boards yet — make one in Build")}</option>`) +
-      (cur && !lib.some(e => e.id === cur) ? `<option value="${escA(cur)}">${esc(jq.game.name)}</option>` : "") +
+    const k = kindNow(), KK = KINDS[k], lib = libs[k];
+    const lbl = $("jpTonightLbl"); if (lbl) lbl.textContent = k === "gamble" ? "Tonight's gamble set" : "Tonight's board";
+    if (!lib) { if (!libLoading[k]) fetchLib(k); return; }
+    const c = KK.cur(), cur = c ? c.id : "";
+    const opts = (cur ? "" : `<option value="">${esc(lib.length ? "Pick tonight's " + KK.noun + "…" : "No saved " + KK.nouns + " yet — make one in Build")}</option>`) +
+      (cur && !lib.some(e => e.id === cur) ? `<option value="${escA(cur)}">${esc(c.name)}</option>` : "") +
       lib.map(e => `<option value="${escA(e.id)}" ${e.id === cur ? "selected" : ""}>${esc(e.name)}${e.lastPlayed ? " · played " + fmtDay(e.lastPlayed) : ""}</option>`).join("");
-    if (sel.dataset.sig !== opts) { sel.dataset.sig = opts; sel.innerHTML = opts; }
+    if (sel.dataset.sig !== k + opts) { sel.dataset.sig = k + opts; sel.innerHTML = opts; }
     sel.value = cur;
   }
   $("jpTonight").addEventListener("change", async e => {
-    const id = e.target.value; if (!id || (jq.game && id === jq.game.id)) return;
-    await loadBoard(id);
-    e.target.dataset.sig = ""; e.target.blur(); renderTonight();   // cancelled: back to the loaded board
+    const k = kindNow(), c = KINDS[k].cur(), id = e.target.value; if (!id || (c && id === c.id)) return;
+    await loadBoard(id, k);
+    e.target.dataset.sig = ""; e.target.blur(); renderTonight();   // cancelled: back to the loaded one
   });
-  // autosave: every couple of seconds, if the loaded board changed, save it back to the library
-  async function libAutosave(){
-    if (!jq.game || libSaving) return;
-    const now = boardsJSON();
-    if (libBaseline === null) { libBaseline = now; return; }
-    if (now === libBaseline) return;
-    libSaving = true;
+  // autosave: every couple of seconds, if a loaded board/set changed, save it back to its library
+  async function libAutosave(k){
+    const KK = KINDS[k], c = KK.cur();
+    if (!c || libSaving[k]) return;
+    const now = boardJSON(k);
+    if (baseline[k] === undefined) { baseline[k] = now; return; }
+    if (now === baseline[k]) return;
+    libSaving[k] = true;
     try {
-      const d = await libApi("jlib_save", { id: jq.game.id, name: jq.game.name, boards: jq.boards });
-      if (d.ok && d.entry.id !== jq.game.id) { jq.game.id = d.entry.id; saveState(); }   // the saved copy was deleted elsewhere: re-created
-      if (d.ok) { libBaseline = now; if (lib) { const i = lib.findIndex(e => e.id === d.entry.id); if (i >= 0) lib[i] = d.entry; else lib.unshift(d.entry); if (tab === "lib") renderLib(); } }
+      const d = await KK.save(c.id, c.name, jq.boards[KK.bid]);
+      if (d.ok && d.entry.id !== c.id) { c.id = d.entry.id; saveState(); }   // the saved copy was deleted elsewhere: re-created
+      if (d.ok) { baseline[k] = now; fetchLib(k); }
     } catch(e) {}
-    libSaving = false;
+    libSaving[k] = false;
   }
-  setInterval(libAutosave, 2000);
-  async function flushLib(){ libSaving = false; await libAutosave(); }
+  setInterval(() => { libAutosave("jeopardy"); libAutosave("gamble"); }, 2000);
+  async function flushLib(k){ libSaving[k] = false; await libAutosave(k); }
   const fmtDay = t => t ? new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "";
-  function freshPlay(){
-    // a newly loaded board starts clean: categories hidden, nothing used
-    jp.board = "r1"; jp.cats = 0; jp.cell = null; jp.stage = "question"; jp.used = { r1: [], g1: [] };
-    buzzIdle();
+  function freshPlay(k){
+    // a newly loaded board/set starts clean: categories hidden, nothing used
+    const bid = KINDS[k].bid;
+    jp.used[bid] = [];
+    if (jp.board === bid) { jp.cats = 0; jp.cell = null; jp.stage = "question"; buzzIdle(); }
     sendJplay({ timer: "stop" });
   }
-  function useBoard(id, name, boards){
-    jq.boards = normalizeJeopardy({ boards }).boards;
-    jq.game = { id, name };
-    libBaseline = boardsJSON();
-    editCat = 0; editBoard = "r1";
-    saveState(); freshPlay();
+  function useBoard(k, id, name, b){
+    const KK = KINDS[k];
+    jq.boards[KK.bid] = normalizeJeopardy({ boards: { [KK.bid]: b } }).boards[KK.bid];
+    KK.setCur(id ? { id, name } : null);
+    baseline[k] = boardJSON(k);
+    editCat = 0;
+    saveState(); freshPlay(k);
   }
-  async function loadBoard(id){
-    const e = lib && lib.find(x => x.id === id);
-    if (!e) return;
-    const playing = (jp.used.r1 || []).some(Boolean) || (jp.used.g1 || []).some(Boolean) || jp.cats > 0 || jp.cell;
-    if (!confirm(`Load "${e.name}"?` + (playing ? "\n\nTonight's play progress (revealed categories, used questions) starts over." : ""))) return;
-    await flushLib();
+  // opts.quiet: no confirm (the night plan loads tonight's picks before anything is played)
+  async function loadBoard(id, k, opts){
+    k = k || kindNow();
+    const KK = KINDS[k], e = libs[k] && libs[k].find(x => x.id === id);
+    const quiet = opts && opts.quiet;
+    if (!e && !quiet) return false;
+    const bid = KK.bid, playing = (jp.used[bid] || []).some(Boolean) || (jp.board === bid && (jp.cats > 0 || jp.cell));
+    if (!quiet && !confirm(`Load "${e.name}"?` + (playing ? "\n\nTonight's play progress (revealed categories, used questions) starts over." : ""))) return false;
+    await flushLib(k);
     try {
-      const d = await libApi("jlib_get&id=" + encodeURIComponent(id));
-      if (!d.board) throw new Error(d.error || "missing");
-      useBoard(d.board.id, d.board.name, d.board.boards);
-      toast("Loaded \u2713"); renderJeopardy();
-    } catch(err) { toast("Couldn't load that board"); }
+      const d = await KK.get(id);
+      if (!d) throw new Error("missing");
+      useBoard(k, d.id, d.name, d.board);
+      if (!quiet) toast("Loaded ✓");
+      renderJeopardy();
+      return true;
+    } catch(err) { if (!quiet) toast("Couldn't load that " + KK.noun); return false; }
   }
   async function saveCurrent(name){
+    const k = kindNow(), KK = KINDS[k];
     name = String(name || "").trim();
-    if (!name) { toast("Give the board a name first"); return; }
-    const d = await libApi("jlib_save", { name, boards: jq.boards }).catch(() => ({}));
+    if (!name) { toast("Give the " + KK.noun + " a name first"); return; }
+    const d = await KK.save(null, name, jq.boards[KK.bid]).catch(() => ({}));
     if (!d.ok) { toast(d.error || "Couldn't save"); return; }
-    jq.game = { id: d.entry.id, name: d.entry.name }; libBaseline = boardsJSON(); saveState();
-    toast("Saved to the library \u2713"); fetchLib(); renderJeopardy();
+    KK.setCur({ id: d.entry.id, name: d.entry.name }); baseline[k] = boardJSON(k); saveState();
+    toast("Saved to the library ✓"); fetchLib(k); renderJeopardy();
   }
   async function newBoard(name){
+    const k = kindNow(), KK = KINDS[k];
     name = String(name || "").trim();
-    if (!name) { toast("Type a name for the new board"); $("jlNewName").focus(); return; }
-    await flushLib();
-    if (!jq.game && !confirm("The board that's loaded now isn't saved to the library. Start a new board anyway? (Save it first if you want to keep it.)")) return;
-    const blank = { r1: blankJBoard("r1"), g1: blankJBoard("g1") };
-    const d = await libApi("jlib_save", { name, boards: blank }).catch(() => ({}));
-    if (!d.ok) { toast(d.error || "Couldn't create the board"); return; }
-    useBoard(d.entry.id, d.entry.name, blank);
+    if (!name) { toast("Type a name for the new " + KK.noun); $("jlNewName").focus(); return; }
+    await flushLib(k);
+    if (!KK.cur() && !confirm(`The ${KK.noun} that's loaded now isn't saved to the library. Start a new one anyway? (Save it first if you want to keep it.)`)) return;
+    const blank = blankJBoard(KK.bid);
+    const d = await KK.save(null, name, blank).catch(() => ({}));
+    if (!d.ok) { toast(d.error || "Couldn't create it"); return; }
+    useBoard(k, d.entry.id, d.entry.name, blank);
     $("jlNewName").value = "";
-    fetchLib(); tab = "edit"; renderJeopardy(); toast("New board \u2713 \u2014 fill it in");
+    fetchLib(k); tab = "edit"; renderJeopardy(); toast("New " + KK.noun + " ✓ — fill it in");
   }
   async function duplicateBoard(id){
-    const e = lib && lib.find(x => x.id === id); if (!e) return;
-    await flushLib();
-    const d = await libApi("jlib_get&id=" + encodeURIComponent(id)).catch(() => ({}));
-    if (!d.board) { toast("Couldn't copy that board"); return; }
-    const s2 = await libApi("jlib_save", { name: (e.name + " (copy)").slice(0, 60), boards: d.board.boards }).catch(() => ({}));
+    const k = kindNow(), KK = KINDS[k], e = libs[k] && libs[k].find(x => x.id === id); if (!e) return;
+    await flushLib(k);
+    const d = await KK.get(id).catch(() => null);
+    if (!d) { toast("Couldn't copy that " + KK.noun); return; }
+    const s2 = await KK.save(null, (e.name + " (copy)").slice(0, 60), d.board).catch(() => ({}));
     if (!s2.ok) { toast(s2.error || "Couldn't copy"); return; }
-    toast("Copied \u2713"); fetchLib();
+    toast("Copied ✓"); fetchLib(k);
   }
   async function deleteBoard(id){
-    const e = lib && lib.find(x => x.id === id); if (!e) return;
-    const loaded = jq.game && jq.game.id === id;
+    const k = kindNow(), KK = KINDS[k], e = libs[k] && libs[k].find(x => x.id === id); if (!e) return;
+    const c = KK.cur(), loaded = c && c.id === id;
     if (!confirm(`Delete "${e.name}" from the library? This can't be undone.` + (loaded ? "\n\nIt's loaded right now: it stays on screen, but stops saving to the library." : ""))) return;
-    const d = await libApi("jlib_delete", { id }).catch(() => ({}));
+    const d = await KK.del(id).catch(() => ({}));
     if (!d.ok) { toast("Couldn't delete"); return; }
-    if (loaded) { jq.game = null; saveState(); }
-    toast("Deleted"); fetchLib(); renderJeopardy();
+    if (loaded) { KK.setCur(null); saveState(); }
+    toast("Deleted"); fetchLib(k); renderJeopardy();
   }
   async function renameCurrent(name){
+    const k = kindNow(), KK = KINDS[k], c = KK.cur();
     name = String(name || "").trim();
-    if (!jq.game || !name || name === jq.game.name) return;
-    const d = await libApi("jlib_rename", { id: jq.game.id, name }).catch(() => ({}));
+    if (!c || !name || name === c.name) return;
+    const d = await KK.rename(c.id, name).catch(() => ({}));
     if (!d.ok) { toast("Couldn't rename"); return; }
-    jq.game.name = d.entry.name; saveState(); fetchLib(); renderJeopardy();
+    c.name = d.entry.name; saveState(); fetchLib(k); renderJeopardy();
   }
-  // "Last played": the first clue opened on a given day marks the loaded board as played
+  // "Last played": the first clue opened on a given day marks the loaded board/set as played
   function markPlayed(){
-    if (!jq.game) return;
-    const k = "kavaJPlayed:" + jq.game.id, day = new Date().toDateString();
-    try { if (localStorage.getItem(k) === day) return; localStorage.setItem(k, day); } catch(e) {}
-    libApi("jlib_played", { id: jq.game.id }).then(d => { if (d.ok && lib) { const i = lib.findIndex(x => x.id === d.entry.id); if (i >= 0) lib[i] = d.entry; } }).catch(() => {});
+    const k = jIsGamble(jp.board) ? "gamble" : "jeopardy", KK = KINDS[k], c = KK.cur();
+    if (!c) return;
+    const key = "kavaJPlayed:" + c.id, day = new Date().toDateString();
+    try { if (localStorage.getItem(key) === day) return; localStorage.setItem(key, day); } catch(e) {}
+    KK.played(c.id).then(d => { if (d.ok) fetchLib(k); }).catch(() => {});
   }
   function renderLib(){
-    const now = $("jlNow");
-    if (jq.game) {
+    const KK = K(), c = KK.cur(), now = $("jlNow");
+    const tabBtn = document.querySelector('#jpTabs [data-jtab="lib"]'); if (tabBtn) tabBtn.textContent = "Saved " + KK.nouns;
+    $("jlNewName").placeholder = `New ${KK.noun} name (e.g. ${KK.example})`;
+    $("jlNewBtn").textContent = "+ New blank " + KK.noun;
+    $("jlSearch").placeholder = "Search saved " + KK.nouns;
+    if (c) {
       now.className = "jl-now";
       if (document.activeElement && document.activeElement.id === "jlRename") return renderLibList();
       now.innerHTML = `<span class="lbl">Loaded now</span>
-        <input type="text" id="jlRename" maxlength="60" value="${escA(jq.game.name)}" title="Rename this board">
-        <span class="hint">Edits in <b>Edit questions</b> save to this board automatically. Play progress isn't saved into the board.</span>`;
+        <input type="text" id="jlRename" maxlength="60" value="${escA(c.name)}" title="Rename it">
+        <span class="hint">Edits in <b>Edit questions</b> save to this ${KK.noun} automatically. Play progress isn't saved into it.</span>`;
     } else {
       now.className = "jl-now unsaved";
       if (document.activeElement && document.activeElement.id === "jlSaveName") return renderLibList();
-      now.innerHTML = `<span class="lbl">Loaded now</span><b>This board isn't saved to the library yet.</b>
-        <input type="text" id="jlSaveName" maxlength="60" placeholder="Name it (e.g. Oct 9 &mdash; Monsters)">
+      now.innerHTML = `<span class="lbl">Loaded now</span><b>This ${KK.noun} isn't saved to the library yet.</b>
+        <input type="text" id="jlSaveName" maxlength="60" placeholder="Name it (e.g. ${escA(KK.example)})">
         <button class="mbtn primary" id="jlSaveBtn">Save it to the library</button>`;
     }
     renderLibList();
   }
   function renderLibList(){
-    const el = $("jlList");
-    if (!lib) { el.innerHTML = `<div class="jl-empty">Loading saved boards&hellip;</div>`; if (!libLoading) fetchLib(); return; }
+    const k = kindNow(), KK = KINDS[k], lib = libs[k], el = $("jlList");
+    if (!lib) { el.innerHTML = `<div class="jl-empty">Loading saved ${KK.nouns}&hellip;</div>`; if (!libLoading[k]) fetchLib(k); return; }
     const q = ($("jlSearch").value || "").trim().toLowerCase();
-    const rows = lib.filter(e => !q || [e.name].concat(e.r1 || [], e.g1 || []).join(" ").toLowerCase().includes(q));
-    if (!lib.length) { el.innerHTML = `<div class="jl-empty">No saved boards yet. Save the one that's loaded, or start a new blank board above.</div>`; return; }
-    if (!rows.length) { el.innerHTML = `<div class="jl-empty">No saved boards match &ldquo;${esc(q)}&rdquo;.</div>`; return; }
+    const rows = lib.filter(e => !q || [e.name].concat(e.cats || []).join(" ").toLowerCase().includes(q));
+    if (!lib.length) { el.innerHTML = `<div class="jl-empty">No saved ${KK.nouns} yet. Save the one that's loaded, or start a new blank ${KK.noun} above.</div>`; return; }
+    if (!rows.length) { el.innerHTML = `<div class="jl-empty">No saved ${KK.nouns} match &ldquo;${esc(q)}&rdquo;.</div>`; return; }
+    const c = KK.cur();
     el.innerHTML = rows.map(e => {
-      const loaded = jq.game && jq.game.id === e.id;
-      const cats = arr => (arr || []).filter(Boolean).map(esc).join(" &middot; ") || "<i>no categories yet</i>";
+      const loaded = c && c.id === e.id;
+      const cats = (e.cats || []).filter(Boolean).map(esc).join(" &middot; ") || "<i>no categories yet</i>";
       return `<div class="jl-row ${loaded ? "loaded" : ""}" data-id="${escA(e.id)}">
         <div><div class="nm">${esc(e.name)}${loaded ? `<span class="chip">Loaded</span>` : ""}</div>
-          <div class="meta">${e.clues || 0} of 28 clues written &middot; edited ${fmtDay(e.updated)}${e.lastPlayed ? ` &middot; last played ${fmtDay(e.lastPlayed)}` : " &middot; not played yet"}</div></div>
+          <div class="meta">${e.clues || 0} of ${KK.total} clues written &middot; edited ${fmtDay(e.updated)}${e.lastPlayed ? ` &middot; last played ${fmtDay(e.lastPlayed)}` : " &middot; not played yet"}</div></div>
         <div class="acts">
           ${loaded ? "" : `<button class="mbtn primary" data-jl="load">Load</button>`}
-          <button class="mbtn" data-jl="dup" title="Make a copy (a starting point for a new board)">Duplicate</button>
+          <button class="mbtn" data-jl="dup" title="Make a copy (a starting point for a new one)">Duplicate</button>
           <button class="mbtn warn" data-jl="del">Delete</button>
         </div>
-        <div class="cats"><b>Round 1:</b> ${cats(e.r1)} &nbsp; <b>Gamble:</b> ${cats(e.g1)}</div>
+        <div class="cats"><b>Categories:</b> ${cats}</div>
       </div>`;
     }).join("");
   }
@@ -3557,13 +3626,19 @@ wheel.onclick = spin;
   $("jlNewBtn").onclick = () => newBoard($("jlNewName").value);
   $("jlNewName").onkeydown = e => { if (e.key === "Enter") newBoard($("jlNewName").value); };
   $("jlSearch").oninput = renderLibList;
+  // for the night planner: the saved boards/sets, the loaded one, and loading tonight's pick
+  window.JLib = {
+    list: k => libs[k], refresh: k => fetchLib(k), current: k => KINDS[k].cur(),
+    load: (k, id, opts) => loadBoard(id, k, opts),
+    playing: k => { const bid = KINDS[k].bid; return (jp.used[bid] || []).some(Boolean) || (jp.board === bid && (jp.cats > 0 || !!jp.cell)); }
+  };
 
   /* ---------- phone remote (remote.html via remote-host.js) ---------- */
   // What the phone needs to draw the Jeopardy screen (host-only data: it goes to a PIN-protected spot)
   function sideSum(sd){ return { type: sd.type, text: sd.text || "", src: sd.type === "image" ? sd.src : "", show: sd.show !== false, start: sd.start || 0 }; }
   window.jeopRemoteView = function(){
     const v = { board: jp.board, cats: jp.cats, used: jp.used, stage: jp.stage, timer: jp.timer || null,
-      game: jq.game ? jq.game.name : null, boards: {} };
+      game: (jIsGamble(jp.board) ? jq.gset : jq.game) ? (jIsGamble(jp.board) ? jq.gset : jq.game).name : null, boards: {} };
     ["r1", "g1"].forEach(id => { const B = jq.boards[id]; v.boards[id] = { name: B.name, kind: B.kind, values: B.values, cats: B.cats.map(c => c.name || ""),
       prizes: B.kind === "gamble" ? [] : B.cats.map(c => c.qs.map(q => !!q.prize)) }; });
     if (jp.cell) {
@@ -3578,7 +3653,7 @@ wheel.onclick = spin;
   };
   const ensurePlayTab = () => { if (tab !== "play") { tab = "play"; } };
   window.JRemote = {
-    board(id){ if (!["r1", "g1"].includes(id) || id === jp.board) return; ensurePlayTab(); jp.board = id; jp.cell = null; jp.cats = 0; jp.stage = "question"; buzzIdle(); sendJplay({ timer: "stop" }); },
+    board(id){ if (!["r1", "g1"].includes(id)) return; ensurePlayTab(); switchBoard(id); setView(id === "g1" ? "gamble" : "jeopardy"); },
     revealNext(){ if (jp.cats < nCats()) { jp.cats++; onTV(); sendJplay(); } },
     revealAll(){ jp.cats = nCats(); onTV(); sendJplay(); },
     open(c, r){ c = +c; r = +r; const B = board(); if (!(c >= 0 && c < B.cats.length && r >= 0 && r < B.cats[c].qs.length)) return; ensurePlayTab(); openCell(c, r); },
@@ -3602,19 +3677,18 @@ wheel.onclick = spin;
     if (!jeopMode) return;
     document.querySelectorAll("#jpTabs .jp-tab").forEach(b => b.classList.toggle("active", b.dataset.jtab === tab));
     $("jpPlay").hidden = tab !== "play"; $("jpEdit").hidden = tab !== "edit"; $("jpLib").hidden = tab !== "lib";
-    document.querySelector("#subbar .jp-boardpick").style.visibility = tab === "lib" ? "hidden" : "";
     $("jpBuzzBar").style.display = tab === "lib" ? "none" : "";
-    const gn = $("jpGameName");
-    gn.classList.toggle("unsaved", !jq.game);
-    gn.innerHTML = jq.game ? `Board: <b>${esc(jq.game.name)}</b>` : `<b>Not saved to the library</b>`;
-    gn.title = jq.game ? "Edits save to this saved board automatically" : "Open Saved boards to save this board";
+    // the laptop follows the board in play: Gamble tab for the gamble board, Jeopardy tab for Round 1
+    const KK = K();
+    if (tab === "play" && jp.board !== KK.bid) { setView(jIsGamble(jp.board) ? "gamble" : "jeopardy"); return; }
+    editBoard = KK.bid;
+    const lt = document.querySelector('#jpTabs [data-jtab="lib"]'); if (lt) lt.textContent = "Saved " + KK.nouns;
+    const gn = $("jpGameName"), c = KK.cur();
+    gn.classList.toggle("unsaved", !c);
+    gn.innerHTML = c ? `${KK.Noun}: <b>${esc(c.name)}</b>` : `<b>Not saved to the library</b>`;
+    gn.title = c ? `Edits save to this saved ${KK.noun} automatically` : `Open Saved ${KK.nouns} to save it`;
     renderTonight();
     if (tab === "lib") { renderLib(); return; }
-    const shownBoard = tab === "edit" ? editBoard : jp.board;
-    document.querySelectorAll("#jpBoardPick button").forEach(b => {
-      b.classList.toggle("on", b.dataset.jb === shownBoard);
-      b.textContent = b.dataset.jb === "g1" ? "Gambling" : "Jeopardy";
-    });
     if (tab === "play") renderPlay(); else renderEdit();
   };
 })();

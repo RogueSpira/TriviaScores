@@ -10,6 +10,8 @@
 //   save          POST teams + audit + music + links + feud + jeopardy (full replace, from the host page)
 //   display, musicplay, jplay, spin, award_points, media_put / media, jlib_* — see each case below.
 //   gacha (GET), gacha_save, gacha_pull, gacha_show, gacha_return — the Gachapon prize machine.
+//   nights (GET), night_save — the night planner (which games each round, by date).
+//   glib_* (any game's saved sets; Gamble uses it), gdata / gdata_save (a game's own data), gplay (what a game shows on the TV).
 // Teams carry a stable id so other tools (phone buzzers, the Feud site) can refer to the same team.
 
 import { getStore } from "@netlify/blobs";
@@ -185,7 +187,10 @@ function cleanJeopardy(j) {
   // which saved board (in the library) this is, if any
   const g = j.game && typeof j.game === "object" ? j.game : null;
   const game = g && /^jg_[A-Za-z0-9]{4,30}$/.test(String(g.id || "")) ? { id: String(g.id), name: str(g.name, 60) || "Untitled board" } : null;
-  return { timer: Math.max(5, Math.min(120, Math.round(Number(j.timer) || 30))), boards, game,
+  // which saved gamble set (generic library, game "gamble") is loaded into g1, if any
+  const gs = j.gset && typeof j.gset === "object" ? j.gset : null;
+  const gset = gs && /^gl_[A-Za-z0-9]{4,30}$/.test(String(gs.id || "")) ? { id: String(gs.id), name: str(gs.name, 60) || "Untitled set" } : null;
+  return { timer: Math.max(5, Math.min(120, Math.round(Number(j.timer) || 30))), boards, game, gset,
     buzz: { auto: bz.auto === true, lockout: Number.isFinite(lockout) ? Math.max(0, Math.min(5, Math.round(lockout * 4) / 4)) : 0.5,
       // seconds a team gets to answer after buzzing in (0 = no buzz-in timer)
       answer: Number.isFinite(Number(bz.answer)) && bz.answer !== null && bz.answer !== "" ? Math.max(0, Math.min(60, Math.round(Number(bz.answer)))) : 10 } };
@@ -200,8 +205,8 @@ async function libIndex(){ const v = await libStore().get("index", { type: "json
 function libSummary(boards){
   const names = id => boards[id].cats.map(c => c.name || "");
   let clues = 0;
-  for (const id of JBOARDS) boards[id].cats.forEach(c => c.qs.forEach(q => { if (q.clue.text || q.clue.src) clues++; }));
-  return { r1: names("r1"), g1: names("g1"), clues };
+  boards.r1.cats.forEach(c => c.qs.forEach(q => { if (q.clue.text || q.clue.src) clues++; }));
+  return { r1: names("r1"), clues };
 }
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const cellCount = id => isGamble(id) ? GAMBLE_CATS : GRID_CATS * GRID_ROWS;
@@ -228,6 +233,67 @@ function jeopardyTV(s) {
     };
   }
   return out;
+}
+
+// ---------- Any game's saved sets (generic library) ----------
+// Store "trivia-glib": key "index:<game>" = [{ id, name, created, updated, lastPlayed, summary, count }], key <id> = { id, game, name, data }
+// Gamble uses it (game "gamble", data = { board: <the g1 board> }); new games use it for their own saved sets.
+const glibStore = () => getStore({ name: "trivia-glib", consistency: "strong" });
+const gameKey = v => { const g = String(v || "").toLowerCase(); return /^[a-z0-9][a-z0-9-]{0,29}$/.test(g) ? g : null; };
+const glibId = v => { const id = String(v || ""); return /^gl_[A-Za-z0-9]{4,30}$/.test(id) ? id : null; };
+const newGlibId = () => "gl_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+async function glibIndex(game){ const v = await glibStore().get("index:" + game, { type: "json" }); return Array.isArray(v) ? v : []; }
+const cleanSummary = v => (v == null ? "" : String(v)).slice(0, 300);
+function gambleSummary(b){
+  const cats = (b && b.cats || []).map(c => c.name || "");
+  const count = (b && b.cats || []).reduce((n, c) => n + c.qs.filter(q => q.clue.text || q.clue.src).length, 0);
+  return { summary: cats.filter(Boolean).join(" \u00B7 "), count };
+}
+const hasContent = b => !!(b && b.cats && b.cats.some(c => c.name || c.qs.some(q => q.clue.text || q.clue.src || q.resp.text || q.resp.src)));
+// One time: gamble questions used to live inside each saved Jeopardy board. Copy every board's gamble part into
+// its own gamble set (named after the board), and point the loaded gamble board at its set.
+async function migrateGamble(state){
+  if (await glibStore().get("migrated:gamble")) return false;
+  const idx = await glibIndex("gamble"), map = {};
+  for (const e of await libIndex()) {
+    const g = await libStore().get(e.id, { type: "json" });
+    const b = g && g.boards && cleanJeopardy({ boards: g.boards }).boards.g1;
+    if (!hasContent(b)) continue;
+    const id = newGlibId(), name = ((e.name || "Board") + " \u2014 gamble").slice(0, 60);
+    await glibStore().setJSON(id, { id, game: "gamble", name, data: { board: b } });
+    idx.push(Object.assign({ id, name, created: Date.now(), updated: Date.now(), lastPlayed: e.lastPlayed || null }, gambleSummary(b)));
+    map[e.id] = { id, name };
+  }
+  if (state && state.jeopardy && !state.jeopardy.gset) {
+    const jq = cleanJeopardy(state.jeopardy);
+    if (jq.game && map[jq.game.id]) state.jeopardy.gset = map[jq.game.id];
+    else if (hasContent(jq.boards.g1)) {
+      const id = newGlibId(), name = "Gamble set (loaded before the split)";
+      await glibStore().setJSON(id, { id, game: "gamble", name, data: { board: jq.boards.g1 } });
+      idx.push(Object.assign({ id, name, created: Date.now(), updated: Date.now(), lastPlayed: null }, gambleSummary(jq.boards.g1)));
+      state.jeopardy.gset = { id, name };
+    }
+    if (state.jeopardy.gset) await save(state);
+  }
+  await glibStore().setJSON("index:gamble", idx);
+  await glibStore().setJSON("migrated:gamble", { at: Date.now() });
+  return true;
+}
+
+// ---------- Night planner ----------
+// Key "nights": { plans: { "YYYY-MM-DD": { rounds:[game,game,game], picks:{ game: savedSetId }, updated } } }
+// Gamble rounds are fixed (after round 2 and after round 3), so they aren't part of "rounds".
+async function loadNights(){ const n = await store().get("nights", { type: "json" }); return { plans: (n && n.plans && typeof n.plans === "object") ? n.plans : {} }; }
+function cleanPlan(p){
+  if (!p || typeof p !== "object") return null;
+  const rounds = (Array.isArray(p.rounds) ? p.rounds : []).slice(0, 3).map(gameKey);
+  while (rounds.length < 3) rounds.push(null);
+  const picks = {};
+  if (p.picks && typeof p.picks === "object") for (const [g, v] of Object.entries(p.picks).slice(0, 20)) {
+    const k = gameKey(g), id = String(v || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+    if (k && id) picks[k] = id;
+  }
+  return { rounds, picks, note: (p.note == null ? "" : String(p.note)).slice(0, 200), updated: Date.now() };
 }
 
 // ---------- Gachapon (prize inventory) ----------
@@ -296,12 +362,14 @@ export default async (req) => {
       if (url.searchParams.get("view") === "tv") {
         return json({ teams: (s.teams || []).map(t => ({ id: t.id, name: t.name, score: t.score, color: t.color, out: !!t.out })),
           display: s.display || "leaderboard", spin: s.spin || null, song: s.song || null, qr: s.qr || null, title: s.title || null,
-          reveal: s.reveal || null, links: { feud: (s.links && s.links.feud) || "" }, jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, now: Date.now() });
+          reveal: s.reveal || null, links: { feud: (s.links && s.links.feud) || "" }, jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, gplay: s.gplay || null, now: Date.now() });
       }
       const out = { teams: s.teams || [], display: s.display || "leaderboard", spin: s.spin || null, audit: s.audit || [], music: s.music || null, song: s.song || null,
         qr: s.qr || null, title: s.title || null, reveal: s.reveal || null, links: s.links || null, feud: s.feud || null,
-        jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, now: Date.now(), updated: s.updated || 0 };
+        jeopardyTV: jeopardyTV(s), gacha: s.gacha || null, gplay: s.gplay || null, now: Date.now(), updated: s.updated || 0 };
       // the host page asks for the full question set (with answers); the TV never does
+      // (first time after the gamble split: move the gamble questions into their own sets before the laptop reads them)
+      if (url.searchParams.get("host") === "1") await migrateGamble(s);
       if (url.searchParams.get("host") === "1") { out.jeopardy = (s.jeopardy && s.jeopardy.boards && s.jeopardy.boards.g1) ? s.jeopardy : cleanJeopardy(s.jeopardy || {}); out.jplay = s.jplay || blankJplay(); }
       return json(out);
     }
@@ -312,7 +380,25 @@ export default async (req) => {
       return json({ prizes: g.prizes, log: g.log, cost: g.cost, left: gachaLeft(g) });
     }
 
+    if (action === "nights") return json(await loadNights());
+    if (action === "glib_list") {
+      const game = gameKey(url.searchParams.get("game")); if (!game) return json({ error: "game required" }, 400);
+      if (game === "gamble") await migrateGamble(await load());
+      const idx = await glibIndex(game);
+      return json({ sets: idx.sort((a, b) => (b.updated || 0) - (a.updated || 0)) });
+    }
+    if (action === "glib_get") {
+      const id = glibId(url.searchParams.get("id"));
+      const g = id && await glibStore().get(id, { type: "json" });
+      if (!g) return json({ error: "Not found" }, 404);
+      return json({ set: g });
+    }
+    if (action === "gdata") {
+      const game = gameKey(url.searchParams.get("game")); if (!game) return json({ error: "game required" }, 400);
+      return json({ data: (await store().get("gd_" + game, { type: "json" })) || null });
+    }
     if (action === "jlib_list") {
+      await migrateGamble(await load());
       const idx = await libIndex();
       return json({ boards: idx.sort((a, b) => (b.updated || 0) - (a.updated || 0)) });
     }
@@ -360,7 +446,9 @@ export default async (req) => {
         // "feud" (the Feud board), or "qr" (a full-screen scan card)
         // "title" = title screen: body.title "soon" (Trivia Starting Soon) or "night" (Trivia Night)
         // "reveal" = leaderboard reveal: body.reveal { order:[team ids, 1st place first], shown:n }
-        let d = ["wheel", "song", "feud", "qr", "title", "reveal", "jeopardy"].includes(body.display) ? body.display : "leaderboard";
+        // "g:<game>" = a game from the games folder draws the TV (its picture comes from gplay)
+        let d = ["wheel", "song", "feud", "qr", "title", "reveal", "jeopardy"].includes(body.display) ? body.display
+          : (/^g:[a-z0-9][a-z0-9-]{0,29}$/.test(String(body.display || "")) ? body.display : "leaderboard");
         if (d === "reveal") {
           const rv = body.reveal || {};
           const order = (Array.isArray(rv.order) ? rv.order : []).slice(0, 40).map(safeKey).filter(Boolean);
@@ -489,7 +577,8 @@ export default async (req) => {
       }
 
       case "jlib_save": {
-        // Save a board to the library: { id? (omit to create), name, boards:{ r1, g1 } }
+        // Save a board to the library: { id? (omit to create), name, boards:{ r1 } } (gamble sets have their own library)
+        await migrateGamble(state);
         const clean = cleanJeopardy({ boards: body.boards || {} });
         const name = (body.name == null ? "" : String(body.name)).trim().slice(0, 60) || "Untitled board";
         const idx = await libIndex();
@@ -532,6 +621,77 @@ export default async (req) => {
         return json({ ok: true });
       }
 
+      case "night_save": {
+        // Plan a night: { date:"YYYY-MM-DD", plan:{ rounds, picks, note } } (plan null = delete it)
+        const date = String(body.date || "");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "date required" }, 400);
+        const n = await loadNights();
+        if (body.plan === null) delete n.plans[date];
+        else { const p = cleanPlan(body.plan); if (!p) return json({ error: "plan required" }, 400); n.plans[date] = p; }
+        // keep it tidy: at most 200 nights (oldest go first)
+        const keys = Object.keys(n.plans).sort();
+        while (keys.length > 200) delete n.plans[keys.shift()];
+        await store().setJSON("nights", n);
+        return json({ ok: true, plans: n.plans });
+      }
+      case "glib_save": {
+        // Save one of a game's sets: { game, id? (omit to create), name, data, summary, count }
+        const game = gameKey(body.game); if (!game) return json({ error: "game required" }, 400);
+        if (game === "gamble") await migrateGamble(state);
+        let data = body.data && typeof body.data === "object" ? body.data : {};
+        let sum = { summary: cleanSummary(body.summary), count: Math.max(0, Math.round(Number(body.count) || 0)) };
+        if (game === "gamble") { const b = cleanJeopardy({ boards: { g1: data.board || {} } }).boards.g1; data = { board: b }; sum = gambleSummary(b); }
+        if (JSON.stringify(data).length > 900000) return json({ error: "That set is too big to save" }, 413);
+        const name = (body.name == null ? "" : String(body.name)).trim().slice(0, 60) || "Untitled set";
+        const idx = await glibIndex(game);
+        let id = glibId(body.id), entry = id && idx.find(e => e.id === id);
+        if (!entry) {
+          if (idx.length >= LIB_MAX) return json({ error: "The library is full (" + LIB_MAX + " sets). Delete some old ones first." }, 400);
+          id = newGlibId(); entry = { id, created: Date.now(), lastPlayed: null }; idx.push(entry);
+        }
+        Object.assign(entry, { name, updated: Date.now() }, sum);
+        await glibStore().setJSON(id, { id, game, name, data });
+        await glibStore().setJSON("index:" + game, idx);
+        return json({ ok: true, entry });
+      }
+      case "glib_rename": case "glib_played": case "glib_delete": {
+        const game = gameKey(body.game), id = glibId(body.id);
+        if (!game || !id) return json({ error: "game and id required" }, 400);
+        const idx = await glibIndex(game), entry = idx.find(e => e.id === id);
+        if (!entry) return json({ error: "Not found" }, 404);
+        if (action === "glib_delete") {
+          await glibStore().setJSON("index:" + game, idx.filter(e => e.id !== id));
+          await glibStore().delete(id);
+          return json({ ok: true });
+        }
+        if (action === "glib_played") entry.lastPlayed = Date.now();
+        else {
+          entry.name = (body.name == null ? "" : String(body.name)).trim().slice(0, 60) || entry.name;
+          const g = await glibStore().get(id, { type: "json" }); if (g) { g.name = entry.name; await glibStore().setJSON(id, g); }
+          if (state.jeopardy && state.jeopardy.gset && state.jeopardy.gset.id === id) { state.jeopardy.gset.name = entry.name; await save(state); }
+        }
+        await glibStore().setJSON("index:" + game, idx);
+        return json({ ok: true, entry });
+      }
+      case "gdata_save": {
+        // A game's own working data (questions etc.; host only — the TV never reads it): { game, data }
+        const game = gameKey(body.game); if (!game) return json({ error: "game required" }, 400);
+        const data = body.data === undefined ? null : body.data;
+        if (JSON.stringify(data).length > 900000) return json({ error: "Too big to save" }, 413);
+        await store().setJSON("gd_" + game, data);
+        return json({ ok: true });
+      }
+      case "gplay": {
+        // What a game shows on the TV right now: { game, data, show:true (also switch the TV to it) }
+        const game = gameKey(body.game); if (!game) return json({ error: "game required" }, 400);
+        const data = body.data === undefined ? null : body.data;
+        if (JSON.stringify(data).length > 60000) return json({ error: "Too much for the TV" }, 413);
+        const prevN = state.gplay && state.gplay.game === game ? Number(state.gplay.n) || 0 : 0;
+        state.gplay = { game, data, at: Date.now(), n: prevN + 1 };
+        if (body.show) state.display = "g:" + game;
+        await save(state);
+        return json({ ok: true, gplay: state.gplay, now: Date.now() });
+      }
       case "gacha_save": {
         // Edit the prize list: { prizes:[{ id, name, qty }], cost } replaces it (the pull log stays)
         const g = await loadGacha();

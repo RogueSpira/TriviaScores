@@ -147,7 +147,7 @@ to talk to it). Without it, the Feud tab shows "Can't reach the Feud site."
 ## Jeopardy (Jeopardy tool) — board, scoring, gamble round
 Buzzing uses the phone buzzers (see Phone buzzers below).
 
-**Boards** (Board switch, top right of the tool)
+**Boards** (since Dec 4 the Jeopardy board and the gamble board are separate tools: see "Modular nights" at the end)
 - **Round 1** — 5 categories x 5 questions, buzz-in.
 - **Gamble round** — 3 categories, one question each, wagers. It's one board for the whole
   night: the category played at the midpoint gamble stays greyed out, so the final
@@ -170,7 +170,7 @@ Buzzing uses the phone buzzers (see Phone buzzers below).
 - Everything saves automatically. Questions saved before this update carry over
   (Round 1 keeps its first 5 categories; the old full-grid gamble board isn't used).
 
-**Board switch:** the buttons say **Jeopardy** and **Gambling** (laptop and phone).
+**Board switch:** replaced Dec 4 by separate **Jeopardy** and **Gamble** tool tabs (the phone remote keeps its Round 1 / Gamble switch).
 
 **Saved boards (Jeopardy → Saved boards tab)**
 - A library of every board you've built: name, Round 1 + Gamble categories, how many clues are
@@ -434,3 +434,62 @@ server's `gacha_hide`, the old Prize-screen code from before the Gachapon (`jpla
 its leftover label style, and two unused page exports (`jShowPrize`, `showRunSheet`).
 Note: the repo also has an old copy of the whole tool in a `scores/` folder. The site doesn't use it; delete that folder in
 GitHub if you don't want it (uploading files can't remove it).
+
+
+## Modular nights (Dec 4) — games/registry.js, games/night-host.js
+Each night is now built from games: **Round 1, Round 2, Round 3** are picked per night; the **gamble rounds are fixed**
+(after Round 2 and after Round 3, every night).
+
+**Plan nights — Build → 📅 Night**
+- **+ Plan a night** (pick a date). For each round pick a game, and for games with saved sets (Jeopardy boards) pick which
+  one. The midpoint gamble picks tonight's **gamble set** (the final gamble uses the same set's 2 categories left).
+- A game can only be in one round (picking it again swaps the two rounds). "No game this round" is allowed.
+- Notes per night, **Copy this night to** another date, **Delete this plan**. Past nights are listed underneath.
+- "Tonight" runs until 6 am, so a night that goes past midnight keeps its plan. A night with no plan uses
+  Jeopardy · Music · Feud.
+
+**On the night — Host mode follows the plan**
+- Tool tabs show tonight's games in order, numbered: **1 · 2 · G (Gamble) · 3**, then Wheel. The chip under the tabs
+  ("Tonight Thu Dec 10: …") opens the planner.
+- The **On TV** strip shows only tonight's groups, in night order (Start · round 1 · round 2 · Gamble · round 3 · Scores ·
+  Finale). **Join QR** moved to Start (any game can use the phone buzzers).
+- Tonight's planned Jeopardy board and gamble set **load by themselves** when Host mode opens, as long as nothing's been
+  played yet (otherwise it tells you to pick it in Tonight's board / gamble set).
+- The **run sheet** is built from the plan (Before doors → Round 1 → Round 2 → Midpoint gamble → Round 3 → Final gamble &
+  finale), and the **tutorials** list tonight's games.
+- The **phone remote**'s tabs and TV buttons follow tonight's plan too.
+- **Build** mode shows every game (to prepare future nights), plus Night and Prizes.
+
+**Gamble is its own tool now**
+- **Gamble** tab (Host): the 3-category board, played exactly as before. Clicking the Gamble tab (or **Gamble board** on the
+  On TV strip) switches the board in play; clicking Jeopardy / **Board** switches back. The laptop and TV always agree.
+- Gamble questions live in **gamble sets** (Build → Gamble → Saved gamble sets), separate from Jeopardy boards, so a night
+  without Jeopardy still has its gambles. **Jeopardy boards are Round 1 only** now.
+- **Moved automatically (once):** every saved Jeopardy board that had gamble questions got a gamble set named
+  "<board> — gamble", and the gamble board that was loaded is linked to its set. Nothing to do.
+
+## Adding a new game
+A game is one file in the **games** folder. Nothing else in the site needs to change.
+1. Copy `games/example.js` (the working example, "Quick Questions") to `games/<new-id>.js`.
+2. Change `id` (lowercase, same as the file name), `name`, `icon`, `blurb`; delete `example: true`.
+3. Add `"<new-id>"` to `INSTALLED` at the top of `games/registry.js`.
+4. Upload both files. The game appears in the night planner, and on nights it's planned it gets a tool tab, an On TV
+   button, a phone-remote tab, run-sheet steps and a tutorial.
+
+What a game file can define (all optional except id/name — `games/example.js` shows each one):
+- `open(el, api)` — draws the game's tool area on the laptop (Host and Build; `api.mode()` says which).
+- `tv.render(box, data, H)` + `tv.css` — draws the TV. `data` is whatever the laptop sent with `api.tv.show(data)`.
+  `H` has `esc`, sounds (`ding`, `chime`, `buzzer`, `fanfare`), `confetti()`, `mannyParty()`, `isNew`, `teams()`.
+- `showOnTV(api)` — what its On TV button does (default: switch the TV to the game).
+- `remote.view(api)` / `remote.run(fn, args, api)` — phone-remote cards of buttons, and what a tap does.
+- `sheet: [{ key, title, text, go(api) }]` — run-sheet steps for its round. `tour: { name, steps: [[selector, title, text]] }`.
+- `reset(api)` — what **Reset for tonight** does for it. `library: true` + `libraryNoun` — saved sets picked per night.
+
+The toolkit (`api`) every game gets: `teams()`, `addPoints(teamId, points, note)` (Score history + undo), `tv.show / tv.update /
+tv.isShowing`, `data.load / data.save` (the game's own storage), `lib.list / get / save / del / rename / played` (saved
+sets), `pick()` (tonight's planned set), `buzz()` (phone buzzers: `newQuestion`, `open`, `close`, `order`…), `onBuzz(fn)`,
+`gacha(team)`, `toast(msg)`, `esc(text)`, `mode()`. Server side there's nothing to add: games store their data with
+`gdata`, saved sets with `glib_*`, and their TV picture with `gplay` (all in scores.mjs).
+
+The example game (⚡ Quick Questions) is listed under "Examples" in the planner. It's a real, playable game; to hide it,
+remove "example" from `INSTALLED`.
