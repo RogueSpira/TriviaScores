@@ -520,7 +520,7 @@
         box.dataset.stage = stage;
         if (stage === "idle") {
           box.dataset.pic = "";
-          box.innerHTML = `<div class="prtv prtv-idle"><div class="prtv-logo">Picture<br>Reveal</div>
+          box.innerHTML = `<div class="prtv prtv-idle"><div class="prtv-idlerow"><div class="prtv-logo">Picture<br>Reveal</div><img class="prtv-teacher idle" src="assets/manny-teacher.png" alt=""></div>
             ${d.total ? `<div class="prtv-sub">${d.played ? d.played + " of " + d.total + " played" : d.total + " pictures"}</div>` : ""}</div>`;
           return;
         }
@@ -531,6 +531,7 @@
           box.innerHTML = `<div class="prtv">
             <div class="prtv-head"><span class="prtv-mini">Picture Reveal</span><span>Picture ${d.n} of ${d.total}</span></div>
             <div class="prtv-main">
+              <img class="prtv-teacher" src="assets/manny-teacher.png" alt="">
               <div class="prtv-frame ${H.esc(d.style)}">
                 <img src="${H.esc(d.src)}" alt="" style="transform-origin:${Number(d.fx) || 50}% ${Number(d.fy) || 50}%">
                 ${d.style === "tiles" ? `<div class="prtv-tiles">${Array.from({ length: TILES }, (_, t) => `<i data-r="${rank[t]}" style="--c:${["#F36F03", "#F0BF17", "#FFF3E0", "#2A9D8F"][(t + Math.floor(t / COLS)) % 4]};--d:${(t % 7) * .03}s"></i>`).join("")}</div>` : ""}
@@ -577,23 +578,41 @@
         .prtv-sub { color:var(--sun); }
         .prtv-head { display:flex; gap:2vw; align-items:baseline; font-family:var(--round); font-weight:700; font-size:3vh; letter-spacing:.3vh; text-transform:uppercase; color:var(--cream); }
         .prtv-mini { font-family:var(--groovy); text-transform:none; letter-spacing:0; font-size:4.4vh; color:var(--orange); -webkit-text-stroke:.25vh var(--ink); paint-order:stroke fill; }
-        .prtv-main { display:flex; align-items:center; gap:3vw; }
-        .prtv-frame { position:relative; width:min(66vw, 104vh); height:min(41vw, 65vh); background:#120c08; border:.8vh solid var(--ink); border-radius:2.6vh; overflow:hidden;
+        .prtv-main { --fw:min(60vw, 96vh); position:relative; display:flex; align-items:flex-start; gap:3vw; }
+        .prtv-frame { position:relative; width:var(--fw); height:min(37.5vw, 60vh); background:#120c08; border:.8vh solid var(--ink); border-radius:2.6vh; overflow:hidden;
           box-shadow:1.2vh 1.2vh 0 var(--orange), 1.8vh 1.8vh 0 var(--ink); animation: vpop .5s cubic-bezier(.2,1.5,.4,1); }
         .prtv-frame img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition: filter 1.1s ease, transform 1.1s ease; }
         .prtv.solved .prtv-frame img { filter:none !important; transform:none !important; }
         .prtv-tiles { position:absolute; inset:0; display:grid; grid-template-columns:repeat(${COLS}, 1fr); grid-template-rows:repeat(${ROWS}, 1fr); }
         .prtv-tiles i { background:var(--c); border:.2vh solid var(--ink); transition: transform .55s var(--d) cubic-bezier(.5,-.4,.6,1.2), opacity .55s var(--d); }
         .prtv-tiles i.off { transform:rotateY(90deg) scale(.6); opacity:0; }
-        .prtv-side { display:flex; flex-direction:column; align-items:center; gap:2.4vh; width:22vw; }
+        .prtv-side { display:flex; flex-direction:column; align-items:center; gap:1.4vh; width:24vw; padding-left:6vh; }
+        /* teacher Manny at the board: he stands just right of the picture (never over it), pointer at the board,
+           and slowly points to different spots on it */
+        .prtv-teacher { position:absolute; left:calc(var(--fw) - 3vh); bottom:-1vh; height:33vh; width:auto; pointer-events:none; z-index:2;
+          transform-origin:62% 78%; filter:drop-shadow(0 .6vh 1vh rgba(0,0,0,.45));
+          animation: prtin .7s cubic-bezier(.2,1.4,.4,1) both, prtpoint 10s 0.7s ease-in-out infinite; }
+        @keyframes prtin { from { opacity:0; transform:translateX(6vh) rotate(6deg); } to { opacity:1; transform:none; } }
+        @keyframes prtpoint {
+          0%, 8%   { transform:rotate(0deg); }
+          20%, 30% { transform:rotate(-7deg) translateY(-.4vh); }
+          44%, 54% { transform:rotate(4deg); }
+          68%, 78% { transform:rotate(-3deg) translateY(-.3vh); }
+          92%, 100% { transform:rotate(0deg); } }
+        .prtv.solved .prtv-teacher { animation: prthop .5s ease-out 2, prtpoint 10s 1s ease-in-out infinite; }
+        @keyframes prthop { 0%, 100% { transform:translateY(0); } 45% { transform:translateY(-2.2vh) rotate(-3deg); } }
+        .prtv-idlerow { display:flex; align-items:center; gap:3vw; }
+        .prtv-teacher.idle { position:relative; left:auto; top:auto; height:46vh; }
+        @media (prefers-reduced-motion: reduce) { .prtv-teacher { animation:none !important; } }
         .prtv-pts { display:flex; flex-direction:column; align-items:center; }
-        .prtv-pts b { font-family:var(--groovy); font-size:13vh; line-height:1; color:var(--orange); -webkit-text-stroke:.5vh var(--ink); paint-order:stroke fill; text-shadow:1vh 1vh 0 var(--sun); }
+        .prtv-pts b { font-family:var(--groovy); font-size:11vh; line-height:1; color:var(--orange); -webkit-text-stroke:.5vh var(--ink); paint-order:stroke fill; text-shadow:1vh 1vh 0 var(--sun); }
         .prtv-pts span { font-family:var(--round); font-weight:700; font-size:3vh; letter-spacing:.4vh; text-transform:uppercase; color:var(--cream); }
         .prtv-pts.won b { color:var(--neon); }
         .prtv-steps { display:flex; gap:.8vh; flex-wrap:wrap; justify-content:center; max-width:20vw; }
         .prtv-steps i { width:2.4vh; height:2.4vh; border-radius:50%; border:.35vh solid var(--ink); background:var(--cream); opacity:.35; transition:all .4s; }
         .prtv-steps i.on { background:var(--sun); opacity:1; }
-        .prtv-status { display:flex; flex-direction:column; align-items:center; gap:1.4vh; min-height:16vh; }
+        .prtv-status { display:flex; flex-direction:column; align-items:center; gap:1vh; min-height:10vh; }
+        .prtv-side .prtv-buzz { font-size:6.4vh; }
         .prtv-buzz { font-family:var(--groovy); font-size:8vh; color:var(--sun); -webkit-text-stroke:.4vh var(--ink); paint-order:stroke fill; text-shadow:.8vh .8vh 0 var(--ink); animation: prpulse 1s ease-in-out infinite; }
         @keyframes prpulse { 50% { transform:scale(1.08); } }
         .prtv-wait { font-family:var(--round); font-weight:700; font-size:4vh; color:var(--cream); text-transform:uppercase; letter-spacing:.3vh; animation: prpulse 1.2s ease-in-out infinite; }

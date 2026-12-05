@@ -404,6 +404,9 @@
     100% { transform:translateY(0) rotate(-7deg) scale(1); }
   }
   #manny.peek, #manny.party, #manny.angry { will-change:transform; }
+  body.game-picture-reveal:not(.gacha-on) #manny { display:none; }
+  /* teacher Manny (the Gamble board) is a little wider with his pointer: same height, nudged in from the edge */
+  body.gamble-manny #manny { right:1.4vw; height:26vh; }
   @media (prefers-reduced-motion: reduce) { #manny.peek, #manny.party, #manny.angry { animation:none; } }
 
   /* ---------- Feud board — Mandarin branding (scoped to #feudView) ---------- */
@@ -689,17 +692,26 @@ function renderLeaderboard(teams, reveal){
 
 /* Wrong answer / Feud strike: Manny swaps to his X-sign picture, pops up and shakes angrily */
 const MANNY_NO = new Image(); MANNY_NO.src = "assets/manny-no.png";   // preload so the swap is instant
+const MANNY_TEACH = new Image(); MANNY_TEACH.src = "assets/manny-teacher.png";
 const manny = document.getElementById("manny");
+let gambleManny = false;
+const mannyBase = () => gambleManny ? "assets/manny-teacher.png" : "assets/manny.png";
+function setGambleManny(on){
+  if (on === gambleManny) return;
+  gambleManny = on;
+  document.body.classList.toggle("gamble-manny", on);
+  if (!manny.classList.contains("angry")) manny.src = mannyBase();
+}
 function mannyNo(){
   const m = manny;
   m.classList.remove("peek", "party", "angry"); void m.offsetWidth;
   m.src = "assets/manny-no.png"; m.classList.add("angry");
-  clearTimeout(m._t); m._t = setTimeout(() => { m.classList.remove("angry"); m.src = "assets/manny.png"; }, 3300);
+  clearTimeout(m._t); m._t = setTimeout(() => { m.classList.remove("angry"); m.src = mannyBase(); }, 3300);
 }
 /* Manny celebrates the winner, then goes back to peeking */
 function mannyParty(){
   const m = manny;
-  m.classList.remove("peek", "party", "angry"); m.src = "assets/manny.png"; void m.offsetWidth; m.classList.add("party");
+  m.classList.remove("peek", "party", "angry"); m.src = mannyBase(); void m.offsetWidth; m.classList.add("party");
   clearTimeout(m._t); m._t = setTimeout(() => m.classList.remove("party"), 6700);
 }
 /* every 48 s he pops up for a quick wiggle (skipped if he's busy partying or being angry) */
@@ -796,6 +808,10 @@ function showView(display){
   lastTitleSig = "";
   feudView.classList.toggle("hidden", display !== "feud");
   document.getElementById("gameView").classList.toggle("hidden", !/^g:/.test(display));
+  // a class per game screen (e.g. game-picture-reveal), so a game can restyle the page around it
+  [...document.body.classList].filter(c => c.startsWith("game-")).forEach(c => document.body.classList.remove(c));
+  if (/^g:/.test(display)) document.body.classList.add("game-" + display.slice(2).replace(/[^a-z0-9-]/g, ""));
+  setGambleManny(false);
   lastGameN = null;
   lastSongSig = ""; lastQrSig = ""; lastFeudSig = ""; lastStrikeEvent = null; prevRevealed = {};
   // force re-render of whichever is now visible
@@ -1094,6 +1110,7 @@ function renderJeopardyTV(jt){
   jpData = jt;
   const cell = jt.cell;
   const gamble = jt.kind === "gamble";
+  setGambleManny(gamble);   // the Gamble board (categories, wagers, the question) gets teacher Manny
   // A plain-text answer is a banner added without a rebuild, so showing it doesn't restart a playing clip.
   const side = activeSide(cell);
   const sig = JSON.stringify([jt.board, jt.kind, jt.name, jt.values, jt.cats, jt.used,

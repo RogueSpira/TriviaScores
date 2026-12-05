@@ -23,6 +23,7 @@ trivia-scores/
 ├── games/super-gamble.js          ← Super Gamble
 ├── games/picture-reveal.js        ← Picture Reveal
 ├── games/closest-wins.js          ← Closest Wins
+├── assets/manny-teacher.png       ← teacher Manny (cap, scarf, pointer): Picture Reveal and the Gamble board
 ├── firebase-rules.json            ← paste into Firebase → Realtime Database → Rules (after editing the PIN)
 ├── assets/                        ← Mandarin logo, background pattern, Manny
 ├── netlify.toml
@@ -601,3 +602,12 @@ A number question; every team types a guess on their phone. The closer, the more
   "show again"). Starting a question then — Next or clicking one — shows "Question 4 starts when the prize is off the
   TV — 12s" with **Start now** / cancel, and starts it by itself when the TV is clear (Closest Wins also waits for an
   exact-guess prize that's about to be pulled). `api.prizeLeft()` / `Gacha.busyLeft()` give the time left.
+
+## Teacher Manny (Dec 5)
+- **Picture Reveal (TV)**: teacher Manny stands at the lower right of the picture with his pointer on the board, slowly
+  pointing to different spots on it (a gentle sway every ~10 s), with a little hop when a team gets it right. He's on
+  the Picture Reveal title screen too, pointing at the logo. The usual peeking Manny is hidden on Picture Reveal (he
+  still shows over a prize pull).
+- **Gamble board (TV)**: the peeking Manny is teacher Manny on the Gamble screens — the categories, "Place your
+  wagers!" and the question. Jeopardy and every other screen keep the regular Manny.
+- New file: **assets/manny-teacher.png** (upload it with the rest).
