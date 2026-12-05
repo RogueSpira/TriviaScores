@@ -12,7 +12,7 @@
 (function () {
   const ID = "picture-reveal";
   const API = "/.netlify/functions/scores";
-  const COLS = 6, ROWS = 4, TILES = COLS * ROWS;
+  const COLS = 12, ROWS = 8, TILES = COLS * ROWS;
   const STYLES = [["tiles", "Tiles flip away"], ["blur", "Blur clears"], ["zoom", "Zooms out"]];
   const blankPic = () => ({ src: "", answer: "", style: "tiles", fx: 50, fy: 50, prize: false });
   const blankSettings = () => ({ max: 1000, min: 100, steps: 8, secs: 3 });
@@ -191,11 +191,20 @@
     try { if (localStorage.getItem(key) === day) return; localStorage.setItem(key, day); } catch (e) {}
     api.lib.played(S.set.id).then(() => { S.sets = null; }).catch(() => {});
   }
+  // Reset this picture: the one on now (back to the start, off the TV) or a played one you clicked — unplayed again.
+  // Scores don't change (use Undo result first to take points back).
   function resetPicture(i){
-    if (i === null || i === undefined) return;
-    S.play.used = S.play.used.filter(x => x !== i); S.play.sel = null;
+    const p = S.play;
+    if (i === null || i === undefined || i < 0) return;
+    p.used = p.used.filter(x => x !== i); p.sel = null;
+    if (i === p.cur) {
+      Object.assign(p, { cur: -1, stage: "idle", step: 0, team: null, locked: [], pts: 0, result: null });
+      const bz = api.buzz(); if (bz) bz.idle();
+      if (api.tv.isShowing()) tv();
+    }
     persist(); draw(); api.toast("Picture " + (i + 1) + " is unplayed again");
   }
+  const resetTarget = () => S.play.cur >= 0 ? S.play.cur : (S.play.sel !== null && S.play.used.includes(S.play.sel) ? S.play.sel : null);
   function resetBoard(){
     if (!confirm(`Reset ${S.set.name ? "“" + S.set.name + "”" : "Picture Reveal"}? Every picture becomes unplayed. Scores don't change.`)) return;
     S.play = blankPlay();
@@ -302,6 +311,7 @@
       <div class="sg-card">${panel}</div>
       <div class="jp-foot">
         <span class="jp-hint">Click a picture to put it on the TV. Played pictures are greyed: click one to play it again or reset it.</span>
+        <button class="mbtn warn" data-act="resetcur" ${resetTarget() !== null ? "" : "disabled"} title="The picture on now (or a played one you clicked) goes back to unplayed. Scores don't change.">Reset this picture</button>
         <button class="mbtn warn" data-act="resetall" ${playing() ? "" : "disabled"}>Reset board</button>
       </div></div>`;
   }
@@ -376,6 +386,7 @@
         case "next": next(); break;
         case "replay": { const k = S.play.sel; S.play.sel = null; ask(k); break; }
         case "resetq": resetPicture(S.play.sel); break;
+        case "resetcur": resetPicture(resetTarget()); break;
         case "unsel": S.play.sel = null; draw(); break;
         case "resetall": resetBoard(); break;
         case "tvidle": api.tv.show(tvData()); break;
@@ -496,7 +507,7 @@
             <div class="prtv-main">
               <div class="prtv-frame ${H.esc(d.style)}">
                 <img src="${H.esc(d.src)}" alt="" style="transform-origin:${Number(d.fx) || 50}% ${Number(d.fy) || 50}%">
-                ${d.style === "tiles" ? `<div class="prtv-tiles">${Array.from({ length: TILES }, (_, t) => `<i data-r="${rank[t]}" style="--c:${["#F36F03", "#F0BF17", "#FFF3E0", "#2A9D8F"][t % 4]};--d:${(t % 5) * .04}s"></i>`).join("")}</div>` : ""}
+                ${d.style === "tiles" ? `<div class="prtv-tiles">${Array.from({ length: TILES }, (_, t) => `<i data-r="${rank[t]}" style="--c:${["#F36F03", "#F0BF17", "#FFF3E0", "#2A9D8F"][(t + Math.floor(t / COLS)) % 4]};--d:${(t % 7) * .03}s"></i>`).join("")}</div>` : ""}
               </div>
               <div class="prtv-side">
                 <div class="prtv-pts"><b></b><span>points</span></div>
@@ -506,7 +517,8 @@
             </div>
             <div class="prtv-answer"></div></div>`;
         }
-        const f = frac(d.step, d.steps), shown = Math.round(TILES * (d.steps <= 1 ? 1 : d.step / d.steps));
+        // tiles: a little at first, faster near the end (step 1 of 8 ≈ 4 tiles, halfway ≈ a third, last step = all)
+        const f = frac(d.step, d.steps), shown = d.step >= d.steps ? TILES : Math.round(TILES * Math.pow(d.step / Math.max(1, d.steps), 1.5));
         const img = box.querySelector(".prtv-frame img");
         if (d.style === "blur") img.style.filter = `blur(${(5 * Math.pow(1 - f, 1.4)).toFixed(2)}vh) saturate(${(.6 + .4 * f).toFixed(2)})`;
         if (d.style === "zoom") img.style.transform = `scale(${Math.pow(7, 1 - f).toFixed(3)})`;
@@ -545,7 +557,7 @@
         .prtv-frame img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition: filter 1.1s ease, transform 1.1s ease; }
         .prtv.solved .prtv-frame img { filter:none !important; transform:none !important; }
         .prtv-tiles { position:absolute; inset:0; display:grid; grid-template-columns:repeat(${COLS}, 1fr); grid-template-rows:repeat(${ROWS}, 1fr); }
-        .prtv-tiles i { background:var(--c); border:.35vh solid var(--ink); transition: transform .55s var(--d) cubic-bezier(.5,-.4,.6,1.2), opacity .55s var(--d); }
+        .prtv-tiles i { background:var(--c); border:.2vh solid var(--ink); transition: transform .55s var(--d) cubic-bezier(.5,-.4,.6,1.2), opacity .55s var(--d); }
         .prtv-tiles i.off { transform:rotateY(90deg) scale(.6); opacity:0; }
         .prtv-side { display:flex; flex-direction:column; align-items:center; gap:2.4vh; width:22vw; }
         .prtv-pts { display:flex; flex-direction:column; align-items:center; }

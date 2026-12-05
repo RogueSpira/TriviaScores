@@ -538,3 +538,14 @@ A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it'
   Without phone buzzers, click the team that calls out first.
 - Pick it for a round in the night planner like any game ("10 pictures ready" under its picker).
 - The TV page now uses the right green for "+points" in Super Gamble and Picture Reveal (it was showing white).
+
+## Tweaks (Dec 5)
+- **Reset this picture / Reset this question** sit next to **Reset board** in Picture Reveal and Super Gamble, always in
+  the same place. It works on the one that's on now (back to the start, off the TV) or a played one you clicked.
+  Scores don't change (Undo result first to take points back).
+- **Picture Reveal tiles** are smaller (12 × 8 instead of 6 × 4) and uncover slowly at first: about 4 tiles on the
+  first step, a third halfway, the rest near the end.
+- **Leaderboard with lots of teams**: 7 teams = slimmer rows; 8–12 = two columns (1st place down the left, then the
+  right) at full size; 13+ = two columns, slimmer. The end-of-night reveal works the same way.
+- **Host ↔ Build switch** now redraws the screen you're on (Super Gamble, Picture Reveal and Gamble stayed on the
+  other mode's screen until you clicked away and back).

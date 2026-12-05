@@ -63,6 +63,19 @@
   .score { font-family:var(--round); font-weight:700; font-size:4.6vh; color:#2c6b0e; flex:0 0 auto; font-variant-numeric:tabular-nums; }
   .row.leader .score { color:var(--ink); }
   .crown { font-size:3.4vh; margin-left:1vh; }
+  /* lots of teams: 7 = slimmer rows; 8+ = two columns (1st place down the left, then the right); 13+ = both */
+  .lb-compact .lb-head { margin-bottom:1.4vh; }
+  .lb-compact .lb-logo { height:8vh; }
+  .lb-compact .lb-title { font-size:4.4vh; }
+  .board.dense { gap:1vh; }
+  .board.dense .row { height:6.8vh; }
+  .board.dense .rank { width:5.2vh; height:5.2vh; font-size:2.9vh; }
+  .board.dense .name { font-size:3.3vh; }
+  .board.dense .score { font-size:3.7vh; }
+  .board.cols2 { display:grid; grid-auto-flow:column; grid-template-rows:repeat(var(--rows), auto); grid-template-columns:1fr 1fr; column-gap:2.2vw; align-content:center; max-width:min(94vw, 1800px); }
+  .board.cols2 .row { padding:0 1.6vw 0 1vw; gap:1.4vw; }
+  .board.cols2 .name { font-size:3.5vh; }
+  .board.cols2.dense .name { font-size:3vh; }
 
   /* reveal mode: rows stay face-down until the host reveals them, lowest place first */
   .row.face-down { background:var(--jungle-2); color:var(--cream); border-style:dashed; border-color:var(--cream); box-shadow:none; }
@@ -666,9 +679,11 @@ function renderLeaderboard(teams, reveal){
     </div>`;
   }).join("");
   const title = !reveal ? "Standings" : (shown === n ? "Champions!" : "Final Standings");
+  const cols2 = n >= 8, dense = n === 7 || n > 12;
+  lbRoot.className = n >= 7 ? "lb-compact" : "";
   lbRoot.innerHTML = `
     <div class="lb-head">${LOGO}<div class="lb-title retro">${title}</div></div>
-    <div class="board">${rows}</div>`;
+    <div class="board ${cols2 ? "cols2" : ""} ${dense ? "dense" : ""}" style="--rows:${cols2 ? Math.ceil(n / 2) : n}">${rows}</div>`;
   if (reveal && shown === n && before < n) { confetti(); mannyParty(); }
 }
 

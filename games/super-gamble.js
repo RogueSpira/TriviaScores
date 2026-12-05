@@ -166,11 +166,19 @@
     api.lib.played(S.set.id).then(() => { S.sets = null; }).catch(() => {});
   }
   // Reset this question: marks it unplayed again (scores don't change, like Jeopardy's resets)
+  // (the one on now goes back to the start and off the TV too)
   function resetQuestion(i){
-    if (i === null || i === undefined) return;
-    S.play.used = S.play.used.filter(x => x !== i); S.play.sel = null;
+    const p = S.play;
+    if (i === null || i === undefined || i < 0) return;
+    p.used = p.used.filter(x => x !== i); p.sel = null;
+    if (i === p.cur) {
+      Object.assign(p, { cur: -1, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
+      clearPhoneBet(); const bz = api.buzz(); if (bz) bz.idle();
+      if (api.tv.isShowing()) tv();
+    }
     persist(); draw(); api.toast("Question " + (i + 1) + " is unplayed again");
   }
+  const resetTarget = () => S.play.cur >= 0 ? S.play.cur : (S.play.sel !== null && S.play.used.includes(S.play.sel) ? S.play.sel : null);
   // Reset board: every question unplayed, nothing open, the title back on the TV (scores don't change)
   function resetBoard(){
     if (!confirm(`Reset ${S.set.name ? "\u201C" + S.set.name + "\u201D" : "Super Gamble"}? Every question becomes unplayed. Scores don't change.`)) return;
@@ -246,6 +254,7 @@
       <div class="sg-card">${panel}</div>
       <div class="jp-foot">
         <span class="jp-hint">Click a question to put it on the TV. Played questions are crossed out: click one to play it again or reset it.</span>
+        <button class="mbtn warn" data-act="resetcur" ${resetTarget() !== null ? "" : "disabled"} title="The question on now (or a played one you clicked) goes back to unplayed. Scores don't change.">Reset this question</button>
         <button class="mbtn warn" data-act="resetall" ${p.used.length || p.stage !== "idle" ? "" : "disabled"}>Reset board</button>
       </div></div>`;
   }
@@ -294,6 +303,7 @@
         case "next": next(); break;
         case "replay": { const i = S.play.sel; S.play.sel = null; ask(i); break; }
         case "resetq": resetQuestion(S.play.sel); break;
+        case "resetcur": resetQuestion(resetTarget()); break;
         case "unsel": S.play.sel = null; draw(); break;
         case "resetall": resetBoard(); break;
         case "undo": undo(); break;

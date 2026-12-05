@@ -95,10 +95,10 @@
     if (window.Night && Night.fixView(mode)) return;
     const v = curView(), jt = document.querySelector("#jpTabs .jp-tab.active");
     if (mode === "build") {
-      if (v === "jeopardy" && (!jt || jt.dataset.jtab === "play")) click('#jpTabs [data-jtab="edit"]');
+      if ((v === "jeopardy" || v === "gamble") && (!jt || jt.dataset.jtab === "play")) click('#jpTabs [data-jtab="edit"]');
       if (v === "music" && !musicEditing()) click("#editSongsBtn");
     } else {
-      if (v === "jeopardy" && jt && jt.dataset.jtab !== "play") click('#jpTabs [data-jtab="play"]');
+      if ((v === "jeopardy" || v === "gamble") && jt && jt.dataset.jtab !== "play") click('#jpTabs [data-jtab="play"]');
       if (musicEditing()) click("#editSongsBtn");
     }
   }

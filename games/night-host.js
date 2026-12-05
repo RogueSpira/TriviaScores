@@ -429,7 +429,12 @@
 
   window.Night = window.NightPlan = {
     tonight, rounds, picks, planned, inTonight, hostViews, fixView, viewOpened, showGameOnTV, remoteView, remoteRun, api, resetGames,
-    viewOf, modeChanged(){ applyAll(); applyPicks(); if (window.MusicLib) MusicLib.render(); if (window.JLib && JLib.render) JLib.render(); }, libsChanged(){ if (N.view === "night") renderPlanner(); }
+    viewOf, modeChanged(){
+      applyAll(); applyPicks(); if (window.MusicLib) MusicLib.render(); if (window.JLib && JLib.render) JLib.render();
+      // a game from the games folder that's open right now redraws as its Host or Build screen
+      const g = gameOfView(N.view), st = g && document.querySelector(`.gstage[data-view="${N.view}"]`);
+      if (g && !g.builtin && g.open && st) { try { g.open(st, api(g)); } catch (e) { console.warn(g.id, e); } }
+    }, libsChanged(){ if (N.view === "night") renderPlanner(); }
   };
 
   /* ---------- styles ---------- */
