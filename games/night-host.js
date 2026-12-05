@@ -172,21 +172,23 @@
   let picking = false;
   async function applyPicks(){
     if (picking || mode() !== "host" || !N.loaded) return;
-    try { await window.scoresReady; } catch (e) {}   // the laptop's saved state first (or it would overwrite what loads here)
-    const p = picks(), want = [];
-    ["jeopardy", "music"].forEach(k => { if (rounds().includes(k) && p[k]) want.push([k, p[k]]); });
-    if (p.gamble) want.push(["gamble", p.gamble]);
     picking = true;
-    for (const [k, id] of want) {
-      const L = builtinLib(k), noun = G().get(k).libraryNoun || "set";
-      if (!L) continue;
-      const c = L.current(k);
-      if (c && c.id === id) continue;
-      const tried = "kavaPick:" + tonight() + ":" + k + ":" + id;
-      try { if (sessionStorage.getItem(tried)) continue; sessionStorage.setItem(tried, "1"); } catch (e) {}
-      if (L.playing(k)) { say(`Tonight's plan has a different ${noun} for ${G().get(k).name} \u2014 pick it at the top of ${G().get(k).name}`); continue; }
-      if (await L.load(k, id, { quiet: true })) { const n = L.current(k); say(`Tonight's ${noun} loaded: ${n ? n.name : ""}`); }
-    }
+    try {
+      try { await window.scoresReady; } catch (e) {}   // the laptop's saved state first (or it would overwrite what loads here)
+      const p = picks(), want = [];
+      ["jeopardy", "music"].forEach(k => { if (rounds().includes(k) && p[k]) want.push([k, p[k]]); });
+      if (p.gamble) want.push(["gamble", p.gamble]);
+      for (const [k, id] of want) {
+        const L = builtinLib(k), noun = G().get(k).libraryNoun || "set";
+        if (!L) continue;
+        const c = L.current(k);
+        if (c && c.id === id) continue;
+        const tried = "kavaPick:" + tonight() + ":" + k + ":" + id;
+        try { if (sessionStorage.getItem(tried)) continue; sessionStorage.setItem(tried, "1"); } catch (e) {}
+        if (L.playing(k)) { say(`Tonight's plan has a different ${noun} for ${G().get(k).name} \u2014 pick it at the top of ${G().get(k).name}`); continue; }
+        if (await L.load(k, id, { quiet: true })) { const n = L.current(k); say(`Tonight's ${noun} loaded: ${n ? n.name : ""}`); }
+      }
+    } catch (e) { console.warn("night picks", e); }
     picking = false;
   }
 
@@ -304,6 +306,7 @@
   /* ---------- the toolkit a game from the games folder gets ---------- */
   function api(g){
     const teamsNow = () => (typeof teams !== "undefined" ? teams : []);
+    const fresh = d => { delete N.libs["_ask" + g.id]; delete N.libs[g.id]; if (N.view === "night") renderPlanner(); return d; };
     return {
       id: g.id,
       mode,                                                   // "host" (running tonight) or "build" (making things ahead)
@@ -330,9 +333,10 @@
       lib: {
         list: () => call("glib_list&game=" + g.id).then(d => { N.libs[g.id] = d.sets || []; return N.libs[g.id]; }),
         get: id => call("glib_get&id=" + encodeURIComponent(id)).then(d => d.set || null),
-        save: (id, name, data, summary, count) => call("glib_save", { game: g.id, id, name, data, summary, count }).then(d => { delete N.libs["_ask" + g.id]; delete N.libs[g.id]; return d; }),
-        del: id => call("glib_delete", { game: g.id, id }), rename: (id, name) => call("glib_rename", { game: g.id, id, name }),
-        played: id => call("glib_played", { game: g.id, id })
+        // any change: the planner fetches the list again (so it never shows an old name or a deleted set)
+        save: (id, name, data, summary, count) => call("glib_save", { game: g.id, id, name, data, summary, count }).then(fresh),
+        del: id => call("glib_delete", { game: g.id, id }).then(fresh), rename: (id, name) => call("glib_rename", { game: g.id, id, name }).then(fresh),
+        played: id => call("glib_played", { game: g.id, id }).then(fresh)
       },
       pick: () => picks()[g.id] || null,                      // tonight's saved set for this game (from the planner)
       buzz: () => (window.Buzz && Buzz.isOn()) ? Buzz : null,  // the phone buzzers (null when not connected)

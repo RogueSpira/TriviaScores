@@ -66,7 +66,7 @@
     saving = true;
     try {
       const d = await call("glib_save", { game: "music", id: music.set.id, name: music.set.name, data: content(), summary: summary(), count: ready() });
-      if (d.ok) { if (d.entry.id !== music.set.id) { music.set.id = d.entry.id; saveState(); } baseline = now; lib = null; }
+      if (d.ok) { if (d.entry.id !== music.set.id) { music.set.id = d.entry.id; saveState(); } baseline = now; refresh(); }
     } catch (e) {}
     saving = false;
   }
@@ -106,7 +106,7 @@
       if (k === "name" && music.set) {
         const n = e.target.value.trim(); if (!n || n === music.set.name) return;
         const d = await call("glib_rename", { game: "music", id: music.set.id, name: n }).catch(() => ({}));
-        if (d.ok) { music.set.name = d.entry.name; saveState(); lib = null; render(); }
+        if (d.ok) { music.set.name = d.entry.name; saveState(); refresh(); }
       }
     });
     el.addEventListener("click", async e => {
@@ -128,7 +128,7 @@
     if (!music.set) return;
     const key = "kavaMPlayed:" + music.set.id, day = new Date().toDateString();
     try { if (localStorage.getItem(key) === day) return; localStorage.setItem(key, day); } catch (e) {}
-    call("glib_played", { game: "music", id: music.set.id }).then(() => { lib = null; }).catch(() => {});
+    call("glib_played", { game: "music", id: music.set.id }).then(() => refresh()).catch(() => {});
   }
 
   // for the night planner (same shape as window.JLib)

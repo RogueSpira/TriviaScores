@@ -289,6 +289,7 @@
       ["prizes", "Check the prize inventory", "The number on <b>&#127873; Prizes</b> (top of the team panel) is how many capsules are left. To add or change prizes: <b>Build &rarr; Prizes</b>.", () => { setMode("build"); if (typeof setView === "function") setView("prizes"); }, "jeopardy"]
     ];
     if (rounds.includes("jeopardy")) before.push(["load", "Tonight's Jeopardy board", "Check <b>Tonight's board</b> at the top of Jeopardy (the night plan loads it by itself).", () => { go.view("jeopardy"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "jeopardy"]);
+    if (rounds.includes("music")) before.push(["songs", "Tonight's song set", "Check <b>Tonight's songs</b> at the top of Music (the night plan loads it by itself).", () => go.view("music"), "music"]);
     before.push(["gset", "Tonight's gamble set", "Check <b>Tonight's gamble set</b> at the top of Gamble (the night plan loads it by itself).", () => { go.view("gamble"); setTimeout(() => { const s = $("jpTonight"); if (s) s.focus(); }, 100); }, "gambling"]);
     const out = [{ sec: "Before doors", steps: before }];
     rounds.forEach((id, i) => {

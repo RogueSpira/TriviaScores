@@ -98,7 +98,8 @@
   const tv = () => api.tv.show(tvData());
   function ask(i){
     if (!ready(i)) { api.toast("That question isn't finished (Build → Super Gamble)"); return; }
-    Object.assign(S.play, { cur: i, stage: "question", team: null, wager: 0, picked: null, hide: [], result: null });
+    Object.assign(S.play, { cur: i, sel: null, stage: "question", team: null, wager: 0, picked: null, hide: [], result: null });
+    markPlayed();
     const bz = api.buzz(); if (bz) bz.newQuestion(true, { noTimer: true });   // fresh buzz round, open now, no answer countdown
     persist(); tv(); draw();
   }
@@ -156,6 +157,13 @@
     const bz = api.buzz(); if (bz) bz.idle();
     clearPhoneBet();
     persist(); tv(); draw();
+  }
+  // "Last played": the first question asked on a given day marks the set as played (like boards and song sets)
+  function markPlayed(){
+    if (!S.set.id) return;
+    const key = "kavaSGPlayed:" + S.set.id, day = new Date().toDateString();
+    try { if (localStorage.getItem(key) === day) return; localStorage.setItem(key, day); } catch (e) {}
+    api.lib.played(S.set.id).then(() => { S.sets = null; }).catch(() => {});
   }
   // Reset this question: marks it unplayed again (scores don't change, like Jeopardy's resets)
   function resetQuestion(i){
