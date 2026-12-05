@@ -22,6 +22,7 @@ trivia-scores/
 ├── games/night-host.js            ← night planner + Host mode following tonight's plan + the toolkit games use
 ├── games/super-gamble.js          ← Super Gamble
 ├── games/picture-reveal.js        ← Picture Reveal
+├── games/closest-wins.js          ← Closest Wins
 ├── firebase-rules.json            ← paste into Firebase → Realtime Database → Rules (after editing the PIN)
 ├── assets/                        ← Mandarin logo, background pattern, Manny
 ├── netlify.toml
@@ -551,3 +552,24 @@ A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it'
   other mode's screen until you clicked away and back).
 - **Picture Reveal points** drop exactly 100 a step (no more 150s). Settings are now start points, number of steps and
   seconds per step; the editor shows where it ends. New sets default to 1,000 → 100 over 10 steps.
+
+## 🎯 Closest Wins — games/closest-wins.js (Dec 5)
+A number question; every team types a guess on their phone. The closer, the more points.
+- **Build → Closest Wins**: a saved set of questions (same set bar as the other games). Per question: the question,
+  the answer (a number), **Shown as** (feet, steps, $, % …), **A year** (no commas), **Scores within ±** (how far off
+  still scores; blank = half the answer — set it for years, e.g. ±20) and an optional fun fact for the reveal.
+  Set settings: points for an exact guess (default 1,000) and seconds to answer (default 30).
+- **Host**: click a question → it goes on the TV with a countdown and every phone shows a number box. Guesses fill
+  in on the laptop as they arrive (📱); type one in for a team without a phone (✎ — it wins over their phone).
+  **Lock guesses now** / **+15s** / **Reveal the answer**. When the clock runs out the guesses lock by themselves.
+- **Scoring**: exact = full points; otherwise points drop with distance (in 100s) down to 0 at the range. The closest
+  team always gets at least 100. An exact guess also pulls a gachapon prize (after the reveal).
+- **TV reveal**: every guess drops onto a number line, the real answer slides in, the closest lights up with the
+  points, then the fun fact. Way-off guesses sit at the ends with an arrow.
+- **Phones**: new number-guess screen (buzz.html) with the question, the countdown and Send guess; it locks at
+  time-up and shows "Watch the TV". Laptop side: `Buzz.askOpen / askMore / askLock / askClear / answerFor`.
+- **⚠️ Firebase rules changed**: `firebase-rules.json` has a new `game/answers` rule (a team's own number, only while
+  a question is open and before its clock runs out). Publish it in Firebase (Realtime Database → Rules), with your
+  host PIN in place of CHANGE-THIS-HOST-PIN, or phone guesses won't go through.
+- Also fixed: in the Closest Wins and Picture Reveal editors, leaving a box no longer redraws the page (it could drop
+  what you'd started typing in the next box).

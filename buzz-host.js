@@ -29,7 +29,12 @@ const B = window.Buzz = {
   wager: null,            // game/wager: { round, team, max, step, status: "ask" | "locked", amount }
   bids: {},               // game/wagerBids: { team: { round, amount } }
   wagerAsk, wagerLock, wagerClear,
-  bidFor(team){ const w = this.wager, b = this.bids[team]; return w && w.team === team && b && b.round === w.round ? Number(b.amount) : null; }
+  bidFor(team){ const w = this.wager, b = this.bids[team]; return w && w.team === team && b && b.round === w.round ? Number(b.amount) : null; },
+  // A number every team types on their phone at the same time (Closest Wins): ask, see what came in, lock or clear.
+  ask: null,              // game/ask: { round, kind: "number", prompt, status: "ask" | "locked", until (server ms) }
+  answers: {},            // game/answers: { team: { round, value } }
+  askOpen, askLock, askClear, askMore,
+  answerFor(team){ const a = this.ask, x = this.answers[team]; return a && x && x.round === a.round && Number.isFinite(Number(x.value)) ? Number(x.value) : null; }
 };
 
 // A short in-memory log of buzzer actions (Buzz.log in the console) to help track down odd behavior
@@ -63,6 +68,8 @@ async function connect(pin){
   api.watch("game/teams", v => { B.teams = v || {}; syncTeams(); notify(); });
   api.watch("game/wager", v => { B.wager = v || null; notify(); });
   api.watch("game/wagerBids", v => { B.bids = v || {}; notify(); });
+  api.watch("game/ask", v => { B.ask = v || null; notify(); });
+  api.watch("game/answers", v => { B.answers = v || {}; notify(); });
   api.watch("game/presence", v => {
     const p = {}; Object.entries(v || {}).forEach(([t, phones]) => { p[t] = Object.keys(phones || {}).length; });
     B.presence = p; notify();
@@ -125,6 +132,18 @@ function wagerAsk(team, max){
 }
 function wagerLock(amount){ if (!B.isOn() || !B.wager) return; write(api.update("game/wager", { status: "locked", amount: Math.round(Number(amount) || 0) })); }
 function wagerClear(){ if (!B.isOn() || (!B.wager && !Object.keys(B.bids).length)) return; write(api.update("game", { wager: null, wagerBids: null })); }
+// Number answers on every phone: each team's phone shows a number box (and the countdown) until the host locks or
+// clears it. The Firebase rules only take a team's own answer, as a number, while it's being asked (and before the clock runs out).
+function askOpen(prompt, secs){
+  if (!B.isOn()) return;
+  const s = Math.max(0, Number(secs) || 0);
+  write(api.update("game", { ask: { round: newRoundId("q"), kind: "number", prompt: String(prompt || "").slice(0, 240), status: "ask",
+    until: s ? Date.now() + B.offset + s * 1000 : null, at: api.ts() }, answers: null }));
+}
+// more time on the clock (guesses already sent stay)
+function askMore(secs){ if (!B.isOn() || !B.ask || !B.ask.until) return; write(api.update("game/ask", { until: Number(B.ask.until) + Math.round((Number(secs) || 0) * 1000) })); }
+function askLock(){ if (!B.isOn() || !B.ask) return; write(api.update("game/ask", { status: "locked" })); }
+function askClear(){ if (!B.isOn() || (!B.ask && !Object.keys(B.answers).length)) return; write(api.update("game", { ask: null, answers: null })); }
 function idle(){ if (!api) return; logAct("idle"); write(api.set("game/buzz", round({ open: false }))); }
 function open(opts){ if (!B.isOn()) return; write(api.update("game/buzz", { open: true, openedAt: api.ts(), answerSecs: secsFor(opts) })); }
 function close(opts){ if (!B.isOn()) return; write(api.update("game/buzz", (opts && opts.noTimer) ? { open: false, answerSecs: 0, timer: null } : { open: false })); }
@@ -162,7 +181,7 @@ function release(id){
 }
 function clearAll(){
   if (!B.isOn()) return;
-  write(api.update("game", { teams: null, members: null, presence: null, buzzes: null, buzz: round({ open: false }) }));
+  write(api.update("game", { teams: null, members: null, presence: null, buzzes: null, buzz: round({ open: false }), wager: null, wagerBids: null, ask: null, answers: null }));
 }
 
 (async () => {

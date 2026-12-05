@@ -405,7 +405,8 @@
         if (s === "max") S.st.max = Math.max(100, Math.round(v / 100) * 100);
         if (s === "steps") S.st.steps = Math.max(2, Math.min(24, v));
         if (s === "secs") S.st.secs = Math.max(1, Math.min(20, v));
-        persist(true); e.target.blur(); drawBuild();
+        e.target.value = S.st[s]; persist(true);
+        const ends = el.querySelector(".pr-ends b"); if (ends) ends.textContent = num(ptsAt(S.st, S.st.steps));
       }
     });
     el.addEventListener("input", e => {

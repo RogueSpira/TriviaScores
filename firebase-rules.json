@@ -36,6 +36,12 @@
           ".validate": "newData.hasChildren(['round', 'amount']) && newData.child('round').val() === root.child('game/wager/round').val() && newData.child('amount').isNumber() && newData.child('amount').val() >= 0 && newData.child('amount').val() <= root.child('game/wager/max').val() && newData.child('amount').val() % 100 === 0"
         }
       },
+      "answers": {
+        "$team": {
+          ".write": "auth != null && root.child('game/teams/' + $team + '/owner').val() === auth.uid && root.child('game/ask/status').val() === 'ask' && (!root.child('game/ask/until').exists() || now <= root.child('game/ask/until').val() + 2000)",
+          ".validate": "newData.hasChildren(['round', 'value']) && newData.child('round').val() === root.child('game/ask/round').val() && newData.child('value').isNumber() && newData.child('value').val() > -1000000000000 && newData.child('value').val() < 1000000000000"
+        }
+      },
       "buzzes": {
         "$round": {
           "$team": {

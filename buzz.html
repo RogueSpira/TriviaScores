@@ -74,6 +74,18 @@
   .bet .big { width:100%; }
   .bet .note { font:600 15px var(--round); min-height:1.2em; }
   .bet.locked .amt { color:var(--leaf); text-shadow:4px 4px 0 var(--lime); }
+  /* Closest Wins: every team types a number */
+  .guess { align-items:center; text-align:center; }
+  .guess .lbl { font:700 13px var(--round); letter-spacing:1.5px; text-transform:uppercase; color:#6b5a48; }
+  .guess .q { font:700 19px/1.3 var(--round); color:var(--ink); }
+  .guess .clock { font-family:var(--groovy); font-size:44px; line-height:1; color:var(--orange); -webkit-text-stroke:1.5px var(--ink); paint-order:stroke fill; min-height:44px; }
+  .guess .clock.low { color:#e23b2e; }
+  .guess input { width:100%; box-sizing:border-box; font:700 34px var(--round); text-align:center; padding:12px; border:3px solid var(--ink); border-radius:14px; background:#fff; color:var(--ink); box-shadow:3px 3px 0 var(--ink); }
+  .guess input:focus { outline:none; border-color:var(--orange); }
+  .guess .preview { font:700 15px var(--round); color:#6b5a48; min-height:1.2em; }
+  .guess .big { width:100%; }
+  .guess .note { font:600 15px var(--round); min-height:1.2em; }
+  .guess .sentval { font-family:var(--groovy); font-size:56px; line-height:1; color:var(--leaf); -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:4px 4px 0 var(--lime); }
 </style>
 </head>
 <body>
@@ -109,6 +121,18 @@
         <div class="row" id="betRow2"><button type="button" data-bet="zero">0</button><button type="button" data-bet="half">Half</button><button type="button" data-bet="all">All in</button></div>
         <button class="big" id="betSend" type="button">Send bet</button>
         <div class="note" id="betNote"></div>
+      </div>
+      <div class="card guess" id="askView" hidden>
+        <div class="lbl" id="askLbl">Closest wins</div>
+        <div class="q" id="askQ"></div>
+        <div class="clock" id="askClock"></div>
+        <div id="askForm">
+          <input id="askIn" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="send" placeholder="Your guess" aria-label="Your guess">
+          <div class="preview" id="askPrev"></div>
+          <button class="big" id="askSend" type="button">Send guess</button>
+        </div>
+        <div class="sentval" id="askSent" hidden></div>
+        <div class="note" id="askNote"></div>
       </div>
       <div class="msg" id="msg"></div>
     </section>
@@ -170,6 +194,8 @@ fb.watch("game/buzz", v => {
 });
 
 fb.watch("game/wager", v => { wager = v || null; render(); });
+fb.watch("game/ask", v => { ask = v || null; render(); });
+fb.watch("game/answers", v => { answers = v || {}; render(); });
 fb.watch("game/wagerBids", v => { bids = v || {}; render(); });
 
 // ---------- bets (Super Gamble) ----------
@@ -209,6 +235,51 @@ $("betView").addEventListener("click", async e => {
     betSending = false;
   }
   renderBet();
+});
+
+// ---------- number answers (Closest Wins) ----------
+// The host asks every phone for a number (game/ask); this phone sends its team's guess to game/answers/<team>.
+let ask = null, answers = {}, askRound = null, askSending = false, askTick = null;
+const parseNum = t => { const c = String(t || "").replace(/[\s,$€£%]/g, ""); if (!/^-?\d*\.?\d+$/.test(c)) return null; const n = Number(c); return Number.isFinite(n) ? n : null; };
+const fmtNum = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 });
+function askLeft(){ return ask && ask.until ? ask.until - (Date.now() + serverOffset) : null; }
+function renderAsk(){
+  const on = !!(ask && (ask.status === "ask" || ask.status === "locked"));
+  $("askView").hidden = !on;
+  if (!on) { clearInterval(askTick); askTick = null; return false; }
+  $("buzzBtn").hidden = true;
+  const mine = answers[myTeam] && answers[myTeam].round === ask.round ? Number(answers[myTeam].value) : null;
+  if (askRound !== ask.round) { askRound = ask.round; $("askIn").value = ""; $("askPrev").textContent = ""; }
+  const left = askLeft(), timeUp = ask.status === "locked" || (left !== null && left <= 0);
+  $("askQ").textContent = ask.prompt || "";
+  $("askClock").textContent = timeUp ? "" : left !== null ? String(Math.max(0, Math.ceil(left / 1000))) : "";
+  $("askClock").classList.toggle("low", left !== null && left < 6000);
+  $("askForm").hidden = timeUp;
+  $("askSent").hidden = !timeUp || mine === null;
+  $("askSent").textContent = mine !== null ? fmtNum(mine) : "";
+  $("askLbl").textContent = timeUp ? (mine !== null ? "Your guess is locked" : "Time's up") : "Closest wins";
+  $("askSend").disabled = askSending;
+  $("askSend").textContent = mine !== null && parseNum($("askIn").value) === mine ? "Sent ✓" : mine !== null ? "Send new guess" : "Send guess";
+  $("askNote").textContent = timeUp ? (mine !== null ? "Watch the TV for the answer!" : "No guess went in this time.")
+    : mine !== null ? "The host has " + fmtNum(mine) + ". You can still change it." : "Type a number and send it before the clock runs out.";
+  if (!timeUp && left !== null && !askTick) askTick = setInterval(() => { if (!ask || ask.status !== "ask") { clearInterval(askTick); askTick = null; } render(); }, 250);
+  if (timeUp) { clearInterval(askTick); askTick = null; }
+  return true;
+}
+$("askIn").addEventListener("input", () => {
+  const n = parseNum($("askIn").value);
+  $("askPrev").textContent = $("askIn").value.trim() === "" ? "" : n === null ? "That isn't a number" : "= " + fmtNum(n);
+  renderAsk();
+});
+$("askIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("askSend").click(); } });
+$("askSend").addEventListener("click", async () => {
+  if (!ask || ask.status !== "ask" || askSending) return;
+  const n = parseNum($("askIn").value);
+  if (n === null) { $("askNote").textContent = "Type a number first."; $("askIn").focus(); return; }
+  askSending = true; renderAsk();
+  try { await fb.set(`game/answers/${myTeam}`, { round: ask.round, value: n, at: fb.ts() }); try { navigator.vibrate && navigator.vibrate(60); } catch(e) {} $("askIn").blur(); }
+  catch (err) { $("askNote").textContent = askLeft() !== null && askLeft() <= 0 ? "Too late — time's up." : "Couldn't send it. Try again."; }
+  askSending = false; renderAsk();
 });
 
 // ---------- joining ----------
@@ -343,7 +414,9 @@ function render(){
   $("myName").textContent = t.name; $("myColor").style.background = t.color || "#F36F03";
   $("connState").textContent = isConnected ? "Connected" : "Reconnecting…";
   $("connState").classList.toggle("off", !isConnected);
-  if (renderBet()) { $("msg").textContent = ""; return; }   // this team is betting: the bet screen replaces the buzzer
+  if (renderBet()) { $("askView").hidden = true; $("msg").textContent = ""; return; }   // this team is betting: the bet screen replaces the buzzer
+  if (renderAsk()) { $("msg").textContent = ""; return; }   // Closest Wins: the number box replaces the buzzer
+  $("buzzBtn").hidden = false;
   // my own buzz only counts once the server has confirmed it (see pendingRound)
   const order = buzzOrder(roundBuzzes).filter(b => !(b.team === myTeam && pendingRound && pendingRound === watchedRound));
   const place = order.findIndex(b => b.team === myTeam);
