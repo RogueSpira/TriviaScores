@@ -589,3 +589,6 @@ A number question; every team types a guess on their phone. The closer, the more
 - **Closest Wins automatic range** (when "Scores within ±" is blank): ±20 for a question marked **A year**, and a
   quarter of the answer for everything else (was half the answer for both — a year like 1991 let guesses ~1,000
   years off score).
+- **Phones stuck on the Closest Wins screen** after moving to another game (without pressing Next question): any
+  game that opens the buzzers now clears a leftover Closest Wins question first (`dropAsk` in buzz-host.js), and the
+  phones show the buzzer whenever the buzzers are open, even if an old guess screen is still around.

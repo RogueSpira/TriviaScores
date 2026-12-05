@@ -438,7 +438,9 @@ function render(){
   $("connState").textContent = isConnected ? "Connected" : "Reconnecting…";
   $("connState").classList.toggle("off", !isConnected);
   if (renderBet()) { $("askView").hidden = true; $("msg").textContent = ""; return; }   // this team is betting: the bet screen replaces the buzzer
-  if (renderAsk()) { $("msg").textContent = ""; return; }   // Closest Wins: the number box replaces the buzzer
+  // Closest Wins: the number box replaces the buzzer — unless the buzzers are open (another game is on)
+  if (buzz.open && ask) { $("askView").hidden = true; clearInterval(askTick); askTick = null; }
+  else if (renderAsk()) { $("msg").textContent = ""; return; }
   $("buzzBtn").hidden = false;
   // my own buzz only counts once the server has confirmed it (see pendingRound)
   const order = buzzOrder(roundBuzzes).filter(b => !(b.team === myTeam && pendingRound && pendingRound === watchedRound));

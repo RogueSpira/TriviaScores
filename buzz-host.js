@@ -122,11 +122,13 @@ function round(fields){ return Object.assign({ lockoutMs: B.lockoutMs(), answerS
 // opts.locked: { teamId: true } teams kept out (Feud: teams that already had their turn on this question).
 const lockedFor = opts => { const l = opts && opts.locked; return l && Object.keys(l).length ? Object.assign({}, l) : null; };
 const secsFor = opts => (opts && opts.noTimer) ? 0 : B.answerSecs();
-function newQuestion(openNow, opts){ if (!B.isOn()) return; logAct("newQuestion" + (openNow ? " (open)" : "")); write(api.set("game/buzz", round(Object.assign(openNow ? { open: true, openedAt: api.ts() } : { open: false }, { answerSecs: secsFor(opts) }, lockedFor(opts) ? { locked: lockedFor(opts) } : {})))); }
+// Another game using the buzzers: a Closest Wins question still up on the phones is dropped, so they show the buzzer.
+function dropAsk(){ if (B.isOn() && (B.ask || Object.keys(B.answers || {}).length)) { B.ask = null; B.answers = {}; write(api.update("game", { ask: null, answers: null })); } }
+function newQuestion(openNow, opts){ if (!B.isOn()) return; dropAsk(); logAct("newQuestion" + (openNow ? " (open)" : "")); write(api.set("game/buzz", round(Object.assign(openNow ? { open: true, openedAt: api.ts() } : { open: false }, { answerSecs: secsFor(opts) }, lockedFor(opts) ? { locked: lockedFor(opts) } : {})))); }
 // Bets on the phone: the team's phone shows a bet screen (steps of 100, up to max) until the host locks or clears it.
 // The Firebase rules only let that team's phone answer, while it's being asked, with a multiple of 100 up to max.
 function wagerAsk(team, max){
-  if (!B.isOn()) return;
+  if (!B.isOn()) return; dropAsk();
   const m = Math.max(0, Math.floor((Number(max) || 0) / 100) * 100);
   write(api.update("game", { wager: { round: newRoundId("w"), team, max: m, step: 100, status: "ask", at: api.ts() }, wagerBids: null }));
 }
@@ -145,7 +147,7 @@ function askMore(secs){ if (!B.isOn() || !B.ask || !B.ask.until) return; write(a
 function askLock(){ if (!B.isOn() || !B.ask) return; write(api.update("game/ask", { status: "locked" })); }
 function askClear(){ if (!B.isOn() || (!B.ask && !Object.keys(B.answers).length)) return; write(api.update("game", { ask: null, answers: null })); }
 function idle(){ if (!api) return; logAct("idle"); write(api.set("game/buzz", round({ open: false }))); }
-function open(opts){ if (!B.isOn()) return; write(api.update("game/buzz", { open: true, openedAt: api.ts(), answerSecs: secsFor(opts) })); }
+function open(opts){ if (!B.isOn()) return; dropAsk(); write(api.update("game/buzz", { open: true, openedAt: api.ts(), answerSecs: secsFor(opts) })); }
 function close(opts){ if (!B.isOn()) return; write(api.update("game/buzz", (opts && opts.noTimer) ? { open: false, answerSecs: 0, timer: null } : { open: false })); }
 // Wrong answer: lock that team out of this clue, reopen for everyone else, and flash "Wrong" on the TV and phones.
 function wrong(team){
@@ -168,7 +170,7 @@ function timerSet(t){ if (!B.isOn()) return; write(api.update("game/buzz", { tim
 function pauseTimer(){ const c = B.clock(); if (c && !c.paused && !c.stopped) timerSet({ team: c.team, paused: true, leftMs: Math.round(c.left) }); }
 function resumeTimer(){ const c = B.clock(); if (c && (c.paused || c.stopped)) timerSet({ team: c.team, anchor: api.ts(), ms: Math.round(c.left) }); }
 function restartTimer(){ const c = B.clock(); if (c) timerSet({ team: c.team, anchor: api.ts(), ms: c.total }); }
-function test(){ if (!B.isOn()) return; write(api.set("game/buzz", round({ open: true, test: true, round: newRoundId("test"), openedAt: api.ts() }))); }
+function test(){ if (!B.isOn()) return; dropAsk(); write(api.set("game/buzz", round({ open: true, test: true, round: newRoundId("test"), openedAt: api.ts() }))); }
 function setLockout(){ if (!B.isOn()) return; write(api.update("game/buzz", { lockoutMs: B.lockoutMs(), answerSecs: B.answerSecs() })); }
 function removeTeam(id){
   if (!B.isOn() || !B.isFb(id)) return;
