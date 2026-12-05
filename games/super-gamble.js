@@ -3,7 +3,8 @@
 // How it plays (one question at a time, ~10 a night):
 //   1. The host clicks a question: it goes on the TV (question only) and the phone buzzers open.
 //   2. The first team to buzz plays it (the buzzers close). Everyone else sits this one out.
-//   3. The team says its bet; the host types it in. Max bet = the team's points, or the minimum ceiling (a setting,
+//   3. The team types its bet on its phone (steps of 100) and sends it; it fills in on the laptop and the host confirms.
+//      (Or the team says it and the host types it.) Max bet = the team's points, or the minimum ceiling (a setting,
 //      e.g. 500) for teams below that, so a team at 0 can still play.
 //   4. Lock the bet: the multiple-choice answers appear on the TV, colour-coded (A red, B blue, C yellow, D green).
 //   5. The host clicks the answer the team gives. Right = they win the bet, wrong = they lose it. The TV shows the
@@ -18,7 +19,7 @@
     ["A", "#E5412D", "#FFF3E0"], ["B", "#2F7DE1", "#FFF3E0"], ["C", "#F0BF17", "#1a1300"], ["D", "#34A853", "#FFF3E0"]
   ];
   const blankQ = () => ({ q: "", choices: ["", "", "", ""], correct: 0, prize: false });
-  const blankPlay = () => ({ used: [], cur: -1, stage: "idle", team: null, wager: 0, picked: null, hide: [], result: null });
+  const blankPlay = () => ({ used: [], cur: -1, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
   const esc = s => { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
   const num = n => Number(n || 0).toLocaleString();
 
@@ -103,9 +104,10 @@
   }
   function setTeam(id){
     if (!["question", "wager"].includes(S.play.stage)) return;
-    S.play.team = id; S.play.stage = "wager";
+    S.play.team = id; S.play.stage = "wager"; S.play.phoneBet = null;
     const t = team(); S.play.wager = Math.min(S.play.wager || 0, maxBet(t));
-    const bz = api.buzz(); if (bz) bz.close({ noTimer: true });
+    // their phone shows a bet screen (steps of 100, up to their max); what they send fills in here
+    const bz = api.buzz(); if (bz) { bz.close({ noTimer: true }); if (bz.isFb(id)) bz.wagerAsk(id, maxBet(t)); }
     persist(); tv(); draw();
   }
   function setWager(v){
@@ -115,8 +117,11 @@
   }
   function lockWager(){
     if (S.play.stage !== "wager" || !team()) return;
-    S.play.stage = "choices"; persist(); tv(); draw();
+    S.play.stage = "choices";
+    const bz = api.buzz(); if (bz) bz.wagerLock(S.play.wager);   // the phone shows "Bet locked"
+    persist(); tv(); draw();
   }
+  const clearPhoneBet = () => { const bz = api && api.buzz(); if (bz) bz.wagerClear(); };
   async function pick(k){
     const p = S.play, x = S.qs[p.cur], t = team();
     if (p.stage !== "choices" || !x || !t || p.hide.includes(k)) return;
@@ -143,11 +148,13 @@
     if (!p.used.includes(p.cur)) p.used.push(p.cur);
     Object.assign(p, { stage: "reveal", picked: null, team: null, wager: 0, result: { right: null, delta: 0 } });
     const bz = api.buzz(); if (bz) bz.close({ noTimer: true });
+    clearPhoneBet();
     persist(); tv(); draw();
   }
   function next(){
-    Object.assign(S.play, { cur: -1, stage: "idle", team: null, wager: 0, picked: null, hide: [], result: null });
-    const bz = api.buzz(); if (bz) bz.idle && bz.idle();
+    Object.assign(S.play, { cur: -1, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
+    const bz = api.buzz(); if (bz) bz.idle();
+    clearPhoneBet();
     persist(); tv(); draw();
   }
   // 50/50 (for later): take two wrong answers off the board while the team is choosing. Not on a button yet.
@@ -195,9 +202,11 @@
       }
       if (p.stage === "wager" && t) {
         const mx = maxBet(t);
+        const onPhone = bz && bz.isFb(t.id), pb = p.phoneBet;
         panel += `<div class="sg-step"><span class="sg-sn">2</span><div>
           <div><i class="dot" style="background:${esc(t.color)}"></i><b>${esc(t.name)}</b> is playing &mdash; ${num(t.score)} points. Max bet <b>${num(mx)}</b>${t.score < S.minCeil ? ` (minimum ceiling)` : ""}.
             <button class="linkbtn" data-act="changeteam">change team</button></div>
+          ${onPhone ? `<div class="sg-phone ${pb !== null ? "got" : ""}">&#128241; ${pb !== null ? `Their phone sent <b>${num(pb)}</b> &mdash; check it and lock it in (or type a different number).` : `Waiting for their bet on their phone&hellip; (or type what they say)`}</div>` : ""}
           <div class="sg-row sg-wager"><input type="number" class="edit-in" data-f="wager" min="0" max="${mx}" step="50" value="${p.wager || ""}" placeholder="Their bet">
             <button class="mbtn" data-wq="0.25">25%</button><button class="mbtn" data-wq="0.5">Half</button><button class="mbtn" data-wq="1">All in (${num(mx)})</button></div>
           <div class="sg-row"><button class="mbtn primary" data-act="lock">Lock bet <b data-wager-out>${num(p.wager)}</b> &amp; show the answers</button></div></div></div>`;
@@ -261,8 +270,8 @@
         case "open": { const bz = api.buzz(); if (bz) bz.open({ noTimer: true }); break; }
         case "skip": skip(); break;
         case "lock": lockWager(); break;
-        case "changeteam": Object.assign(S.play, { stage: "question", team: null }); persist(); tv(); draw(); break;
-        case "rewager": S.play.stage = "wager"; persist(); tv(); draw(); break;
+        case "changeteam": Object.assign(S.play, { stage: "question", team: null, phoneBet: null }); clearPhoneBet(); persist(); tv(); draw(); break;
+        case "rewager": { S.play.stage = "wager"; S.play.phoneBet = null; const bz = api.buzz(), t = team(); if (bz && t && bz.isFb(t.id)) bz.wagerAsk(t.id, maxBet(t)); persist(); tv(); draw(); break; }
         case "next": next(); break;
         case "undo": undo(); break;
         case "tvidle": api.tv.show(tvData()); break;
@@ -297,13 +306,18 @@
       const card = e.target.closest(".sg-edit");   // "not finished" tag follows as you type
       if (card) { const w = card.querySelector(".sg-warn"), ok = ready(i); if (ok && w) w.remove(); else if (!ok && !w) card.querySelector(".sg-eh b").insertAdjacentHTML("afterend", `<span class="sg-warn">not finished</span>`); }
     });
+    // Enter in the bet box locks it
     el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.f === "wager") { setWager(e.target.value); lockWager(); } });
   }
-  // the first buzz picks the team
+  // the first buzz picks the team; a bet sent from the team's phone fills in the bet box
   function onBuzz(){
     const bz = api && api.buzz();
     if (bz && S.play.stage === "question" && bz.order[0]) setTeam(bz.order[0].team);
     else if (S.play.stage === "question") draw();
+    else if (bz && S.play.stage === "wager" && S.play.team) {
+      const b = bz.bidFor(S.play.team);
+      if (b !== null && b !== S.play.phoneBet) { S.play.phoneBet = b; S.play.wager = Math.min(maxBet(team()), b); persist(); draw(); }
+    }
   }
 
   /* =================================================================================================== */
@@ -328,7 +342,7 @@
       draw();
     },
     showOnTV(a){ api = a; return load(a).then(() => a.tv.show(tvData())); },
-    reset(a){ api = a; S.play = blankPlay(); persist(); if (a.tv.isShowing()) a.tv.show(tvData()); draw(); },
+    reset(a){ api = a; S.play = blankPlay(); clearPhoneBet(); persist(); if (a.tv.isShowing()) a.tv.show(tvData()); draw(); },
 
     /* ---------------- TV ---------------- */
     tv: {
@@ -413,7 +427,7 @@
           buttons: S.qs.map((q, i) => ready(i) && !p.used.includes(i) ? [String(i + 1) + (q.prize ? " \u{1F381}" : ""), "ask", [i]] : null).filter(Boolean) }] };
         const head = { title: "Question " + (p.cur + 1) + (x.prize ? " \u{1F381}" : ""), text: x.q, note: "Answer: " + CH[x.correct][0] + " — " + x.choices[x.correct] };
         if (p.stage === "question") return { cards: [head, { title: "Who buzzed first?", buttons: a.teams().map(tm => [tm.name, "team", [tm.id]]).concat([["Nobody → show answer", "skip"]]) }] };
-        if (p.stage === "wager") { const mx = maxBet(t); return { cards: [head, { title: (t ? t.name : "") + " bets: " + num(p.wager), note: "Max " + num(mx),
+        if (p.stage === "wager") { const mx = maxBet(t); return { cards: [head, { title: (t ? t.name : "") + " bets: " + num(p.wager), note: "Max " + num(mx) + (p.phoneBet !== null ? " \u00B7 their phone sent " + num(p.phoneBet) : ""),
           buttons: [["+100", "wadd", [100]], ["+500", "wadd", [500]], ["+1,000", "wadd", [1000]], ["Half", "wset", [Math.round(mx / 2 / 50) * 50]], ["All in", "wset", [mx]], ["Clear", "wset", [0]], ["Lock bet → show answers", "lock", [], "primary"]] }] }; }
         if (p.stage === "choices") return { cards: [head, { title: (t ? t.name : "") + " bet " + num(p.wager) + " — their answer?",
           buttons: x.choices.map((c, k) => String(c || "").trim() && !p.hide.includes(k) ? [CH[k][0] + ". " + c, "pick", [k]] : null).filter(Boolean) }] };
@@ -476,6 +490,8 @@
       .sg-row .dot, .sg-step .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
       .sg-live { display:inline-block; padding:3px 10px; border-radius:999px; background:#3cdc5a; color:#04210b; font-weight:800; font-size:12px; margin-right:6px; }
       .sg-wager input { width:150px; font-size:18px; font-weight:800; text-align:center; }
+      .sg-phone { margin-top:8px; padding:8px 12px; border-radius:9px; background:var(--panel-2); border:1px dashed var(--line); color:var(--muted); }
+      .sg-phone.got { border:1px solid var(--here); color:var(--ink); }
       .sg-picks { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
       .sg-pick { display:flex; align-items:center; gap:10px; text-align:left; background:var(--bg); color:var(--fg); border:2px solid rgba(0,0,0,.35); border-radius:10px; padding:12px 14px; font:800 16px/1.2 inherit; font-family:inherit; cursor:pointer; }
       .sg-pick b { width:30px; height:30px; border-radius:50%; background:var(--fg); color:var(--bg); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }

@@ -4,7 +4,7 @@
 //   * Host mode follows tonight's plan: the tool tabs (in night order, numbered), the On TV strip, the run sheet,
 //     the tutorials and the phone remote show tonight's games only. Tonight's picks load by themselves.
 //   * Games from the games folder get a tool tab, a TV button and a toolkit (api) to reach teams, scores, the TV,
-//     saving, buzzers and the gachapon — see games/example.js.
+//     saving, buzzers and the gachapon — see games/super-gamble.js.
 // "Tonight" counts until 6 am, so a night that runs past midnight keeps its plan.
 (function () {
   const API = "/.netlify/functions/scores";
@@ -160,34 +160,42 @@
   function viewOpened(v){
     N.view = v;
     if (v === "night") renderPlanner();
+    if (v === "music" && window.MusicLib) MusicLib.render();
     const g = gameOfView(v);
     if (g && !g.builtin && g.open) { const st = document.querySelector(`.gstage[data-view="${v}"]`); try { g.open(st, api(g)); } catch (e) { console.warn(g.id, e); } }
   }
 
+  // the built-in games' saved sets: Jeopardy boards + gamble sets (JLib, scores-host.html) and song sets (MusicLib, music-lib.js)
+  const builtinLib = id => id === "music" ? window.MusicLib : (id === "jeopardy" || id === "gamble") ? window.JLib : null;
+
   /* ---------- tonight's picks load by themselves (Host, before anything is played) ---------- */
   let picking = false;
   async function applyPicks(){
-    if (picking || mode() !== "host" || !window.JLib || !N.loaded) return;
+    if (picking || mode() !== "host" || !N.loaded) return;
+    try { await window.scoresReady; } catch (e) {}   // the laptop's saved state first (or it would overwrite what loads here)
     const p = picks(), want = [];
-    if (rounds().includes("jeopardy") && p.jeopardy) want.push(["jeopardy", p.jeopardy]);
+    ["jeopardy", "music"].forEach(k => { if (rounds().includes(k) && p[k]) want.push([k, p[k]]); });
     if (p.gamble) want.push(["gamble", p.gamble]);
     picking = true;
     for (const [k, id] of want) {
-      const c = JLib.current(k);
+      const L = builtinLib(k), noun = G().get(k).libraryNoun || "set";
+      if (!L) continue;
+      const c = L.current(k);
       if (c && c.id === id) continue;
       const tried = "kavaPick:" + tonight() + ":" + k + ":" + id;
       try { if (sessionStorage.getItem(tried)) continue; sessionStorage.setItem(tried, "1"); } catch (e) {}
-      if (JLib.playing(k)) { say(`Tonight's plan has a different ${k === "gamble" ? "gamble set" : "board"} — pick it in Tonight's ${k === "gamble" ? "gamble set" : "board"}`); continue; }
-      if (await JLib.load(k, id, { quiet: true })) { const n = JLib.current(k); say(`Tonight's ${k === "gamble" ? "gamble set" : "board"} loaded: ${n ? n.name : ""}`); }
+      if (L.playing(k)) { say(`Tonight's plan has a different ${noun} for ${G().get(k).name} \u2014 pick it at the top of ${G().get(k).name}`); continue; }
+      if (await L.load(k, id, { quiet: true })) { const n = L.current(k); say(`Tonight's ${noun} loaded: ${n ? n.name : ""}`); }
     }
     picking = false;
   }
 
   /* ---------- Build → Night: the planner ---------- */
   async function libList(g){
-    if (g.id === "jeopardy" || g.id === "gamble") {
-      const l = window.JLib && JLib.list(g.id);
-      if (!l && window.JLib && !N.libs["_ask" + g.id]) { N.libs["_ask" + g.id] = true; JLib.refresh(g.id); }
+    const L = builtinLib(g.id);
+    if (L) {
+      const l = L.list(g.id);
+      if (!l && !N.libs["_ask" + g.id]) { N.libs["_ask" + g.id] = true; L.refresh(g.id); }
       return l || null;
     }
     if (N.libs[g.id]) return N.libs[g.id];
@@ -199,7 +207,7 @@
   }
   function pickSelect(g, date){
     if (!g || !g.library) return "";
-    const list = g.id === "jeopardy" || g.id === "gamble" ? (window.JLib && JLib.list(g.id)) : N.libs[g.id];
+    const list = builtinLib(g.id) ? builtinLib(g.id).list(g.id) : N.libs[g.id];
     if (!list) libList(g);
     const cur = picks(date)[g.id] || "", noun = g.libraryNoun || "set";
     const opts = `<option value="">${list ? (list.length ? "Pick the " + noun + " (or later)…" : "No saved " + noun + "s yet") : "Loading…"}</option>` +
@@ -367,7 +375,7 @@
 
   window.Night = window.NightPlan = {
     tonight, rounds, picks, planned, inTonight, hostViews, fixView, viewOpened, showGameOnTV, remoteView, remoteRun, api, resetGames,
-    viewOf, modeChanged(){ applyAll(); applyPicks(); }, libsChanged(){ if (N.view === "night") renderPlanner(); }
+    viewOf, modeChanged(){ applyAll(); applyPicks(); if (window.MusicLib) MusicLib.render(); }, libsChanged(){ if (N.view === "night") renderPlanner(); }
   };
 
   /* ---------- styles ---------- */

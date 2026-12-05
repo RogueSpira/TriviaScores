@@ -24,7 +24,12 @@ const B = window.Buzz = {
   lockoutMs(){ const s = (typeof jq !== "undefined" && jq.buzz) ? Number(jq.buzz.lockout) : 0.5; return Math.round((Number.isFinite(s) ? s : 0.5) * 1000); },
   isReleased(id){ return !!(this.teams[id] && this.teams[id].owner === "released"); },
   pauseTimer, resumeTimer, restartTimer, markRight,
-  connect, open, close, newQuestion, idle, wrong, reset, test, removeTeam, release, clearAll, setLockout, teamEdited
+  connect, open, close, newQuestion, idle, wrong, reset, test, removeTeam, release, clearAll, setLockout, teamEdited,
+  // Bets typed on a team's phone (Super Gamble): ask that team's phone for a bet, see what it sent, lock or clear it.
+  wager: null,            // game/wager: { round, team, max, step, status: "ask" | "locked", amount }
+  bids: {},               // game/wagerBids: { team: { round, amount } }
+  wagerAsk, wagerLock, wagerClear,
+  bidFor(team){ const w = this.wager, b = this.bids[team]; return w && w.team === team && b && b.round === w.round ? Number(b.amount) : null; }
 };
 
 // A short in-memory log of buzzer actions (Buzz.log in the console) to help track down odd behavior
@@ -56,6 +61,8 @@ async function connect(pin){
   B.status = "on";
   api.serverOffset(o => { B.offset = o; });
   api.watch("game/teams", v => { B.teams = v || {}; syncTeams(); notify(); });
+  api.watch("game/wager", v => { B.wager = v || null; notify(); });
+  api.watch("game/wagerBids", v => { B.bids = v || {}; notify(); });
   api.watch("game/presence", v => {
     const p = {}; Object.entries(v || {}).forEach(([t, phones]) => { p[t] = Object.keys(phones || {}).length; });
     B.presence = p; notify();
@@ -109,6 +116,15 @@ function round(fields){ return Object.assign({ lockoutMs: B.lockoutMs(), answerS
 const lockedFor = opts => { const l = opts && opts.locked; return l && Object.keys(l).length ? Object.assign({}, l) : null; };
 const secsFor = opts => (opts && opts.noTimer) ? 0 : B.answerSecs();
 function newQuestion(openNow, opts){ if (!B.isOn()) return; logAct("newQuestion" + (openNow ? " (open)" : "")); write(api.set("game/buzz", round(Object.assign(openNow ? { open: true, openedAt: api.ts() } : { open: false }, { answerSecs: secsFor(opts) }, lockedFor(opts) ? { locked: lockedFor(opts) } : {})))); }
+// Bets on the phone: the team's phone shows a bet screen (steps of 100, up to max) until the host locks or clears it.
+// The Firebase rules only let that team's phone answer, while it's being asked, with a multiple of 100 up to max.
+function wagerAsk(team, max){
+  if (!B.isOn()) return;
+  const m = Math.max(0, Math.floor((Number(max) || 0) / 100) * 100);
+  write(api.update("game", { wager: { round: newRoundId("w"), team, max: m, step: 100, status: "ask", at: api.ts() }, wagerBids: null }));
+}
+function wagerLock(amount){ if (!B.isOn() || !B.wager) return; write(api.update("game/wager", { status: "locked", amount: Math.round(Number(amount) || 0) })); }
+function wagerClear(){ if (!B.isOn() || (!B.wager && !Object.keys(B.bids).length)) return; write(api.update("game", { wager: null, wagerBids: null })); }
 function idle(){ if (!api) return; logAct("idle"); write(api.set("game/buzz", round({ open: false }))); }
 function open(opts){ if (!B.isOn()) return; write(api.update("game/buzz", { open: true, openedAt: api.ts(), answerSecs: secsFor(opts) })); }
 function close(opts){ if (!B.isOn()) return; write(api.update("game/buzz", (opts && opts.noTimer) ? { open: false, answerSecs: 0, timer: null } : { open: false })); }

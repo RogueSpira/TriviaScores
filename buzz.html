@@ -62,6 +62,18 @@
   #buzzBtn.early, #buzzBtn.locked { background:var(--red); }
   @keyframes throb { 0%,100% { transform:scale(1); } 50% { transform:scale(1.035); } }
   .msg { min-height:48px; text-align:center; font:600 18px var(--round); max-width:420px; }
+
+  /* bet screen (Super Gamble): the host asks this team's phone for a bet, in steps of 100 */
+  .bet { align-items:center; text-align:center; }
+  .bet .lbl { font:700 13px var(--round); letter-spacing:1.5px; text-transform:uppercase; color:#6b5a48; }
+  .bet .amt { font-family:var(--groovy); font-size:64px; line-height:1; color:var(--orange); -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:4px 4px 0 var(--sun); }
+  .bet .row { display:flex; gap:8px; justify-content:center; width:100%; }
+  .bet .row button { flex:1; font-weight:700; font-size:20px; padding:12px 6px; border:3px solid var(--ink); border-radius:14px; background:#fff; color:var(--ink); box-shadow:3px 3px 0 var(--ink); }
+  .bet .row button:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .bet .row button:disabled { opacity:.35; }
+  .bet .big { width:100%; }
+  .bet .note { font:600 15px var(--round); min-height:1.2em; }
+  .bet.locked .amt { color:var(--leaf); text-shadow:4px 4px 0 var(--lime); }
 </style>
 </head>
 <body>
@@ -89,6 +101,15 @@
       <div class="teampill"><i id="myColor"></i><b id="myName"></b></div>
       <div class="status" id="connState">Connected</div>
       <button id="buzzBtn" type="button" aria-live="polite"><span class="main" id="btnMain">Wait&hellip;</span><span class="small" id="btnSmall">Buzzers closed</span></button>
+      <div class="card bet" id="betView" hidden>
+        <div class="lbl" id="betLbl">Your bet</div>
+        <div class="amt" id="betAmt">0</div>
+        <div class="lbl" id="betMax"></div>
+        <div class="row" id="betRow1"><button type="button" data-bet="-100">&minus;100</button><button type="button" data-bet="100">+100</button><button type="button" data-bet="500">+500</button></div>
+        <div class="row" id="betRow2"><button type="button" data-bet="zero">0</button><button type="button" data-bet="half">Half</button><button type="button" data-bet="all">All in</button></div>
+        <button class="big" id="betSend" type="button">Send bet</button>
+        <div class="note" id="betNote"></div>
+      </div>
       <div class="msg" id="msg"></div>
     </section>
 
@@ -111,6 +132,8 @@ let lastFirstKey = "", lastVerdictSeen = null;
 // only has its own guess of the buzz time and hasn't heard about faster teams yet, so it shows "Sent…" and
 // doesn't count itself in the order.
 let pendingRound = null;
+// Super Gamble bet: the host asks this team for a bet (game/wager); the phone sends it to game/wagerBids/<team>
+let wager = null, bids = {}, myBet = 0, betRound = null, betSending = false;
 // Tapping again while still locked from an early tap = spamming: this phone is locked for 5 seconds.
 // (Kept in storage so refreshing the page doesn't get around it.)
 const SPAM_MS = 5000;
@@ -144,6 +167,48 @@ fb.watch("game/buzz", v => {
     roundUnsub = watchedRound ? fb.watch("game/buzzes/" + watchedRound, b => { mergeBuzzes(roundBuzzes, b); render(); }) : null;
   }
   render();
+});
+
+fb.watch("game/wager", v => { wager = v || null; render(); });
+fb.watch("game/wagerBids", v => { bids = v || {}; render(); });
+
+// ---------- bets (Super Gamble) ----------
+const step100 = n => Math.max(0, Math.floor((Number(n) || 0) / 100) * 100);
+function renderBet(){
+  const mine = wager && wager.team === myTeam;
+  $("betView").hidden = !mine; $("buzzBtn").hidden = !!mine;
+  if (!mine) return false;
+  const max = step100(wager.max), locked = wager.status === "locked", sent = bids[myTeam] && bids[myTeam].round === wager.round ? Number(bids[myTeam].amount) : null;
+  if (betRound !== wager.round) { betRound = wager.round; myBet = sent !== null ? sent : 0; }
+  myBet = Math.min(max, step100(myBet));
+  $("betView").classList.toggle("locked", locked);
+  $("betLbl").textContent = locked ? "Bet locked" : "Your bet";
+  $("betAmt").textContent = (locked ? Number(wager.amount || 0) : myBet).toLocaleString();
+  $("betMax").textContent = locked ? "" : "Up to " + max.toLocaleString() + " · steps of 100";
+  ["betRow1", "betRow2", "betSend"].forEach(id => $(id).hidden = locked);
+  document.querySelectorAll("#betView [data-bet]").forEach(b => {
+    const k = b.dataset.bet, n = Number(k);
+    b.disabled = (n > 0 && myBet + n > max) || (n < 0 && myBet + n < 0);
+  });
+  $("betSend").textContent = sent !== null && sent === myBet ? "Sent ✓" : sent !== null ? "Send new bet" : "Send bet";
+  $("betSend").disabled = betSending;
+  $("betNote").textContent = locked ? "Watch the TV for the answers!" : sent !== null ? "The host has your bet: " + sent.toLocaleString() + ". You can still change it." : "Pick your bet and send it to the host.";
+  return true;
+}
+$("betView").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b || b.disabled || !wager || wager.status !== "ask") return;
+  const max = step100(wager.max), k = b.dataset.bet;
+  if (k === "zero") myBet = 0;
+  else if (k === "half") myBet = step100(max / 2);
+  else if (k === "all") myBet = max;
+  else if (k) myBet = Math.max(0, Math.min(max, myBet + Number(k)));
+  else if (b.id === "betSend") {
+    betSending = true; renderBet();
+    try { await fb.set(`game/wagerBids/${myTeam}`, { round: wager.round, amount: myBet, at: fb.ts() }); try { navigator.vibrate && navigator.vibrate(60); } catch(e) {} }
+    catch (err) { $("betNote").textContent = "Couldn't send it. Try again."; }
+    betSending = false;
+  }
+  renderBet();
 });
 
 // ---------- joining ----------
@@ -278,6 +343,7 @@ function render(){
   $("myName").textContent = t.name; $("myColor").style.background = t.color || "#F36F03";
   $("connState").textContent = isConnected ? "Connected" : "Reconnecting…";
   $("connState").classList.toggle("off", !isConnected);
+  if (renderBet()) { $("msg").textContent = ""; return; }   // this team is betting: the bet screen replaces the buzzer
   // my own buzz only counts once the server has confirmed it (see pendingRound)
   const order = buzzOrder(roundBuzzes).filter(b => !(b.team === myTeam && pendingRound && pendingRound === watchedRound));
   const place = order.findIndex(b => b.team === myTeam);

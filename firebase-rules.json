@@ -30,6 +30,12 @@
           }
         }
       },
+      "wagerBids": {
+        "$team": {
+          ".write": "auth != null && root.child('game/teams/' + $team + '/owner').val() === auth.uid && root.child('game/wager/team').val() === $team && root.child('game/wager/status').val() === 'ask'",
+          ".validate": "newData.hasChildren(['round', 'amount']) && newData.child('round').val() === root.child('game/wager/round').val() && newData.child('amount').isNumber() && newData.child('amount').val() >= 0 && newData.child('amount').val() <= root.child('game/wager/max').val() && newData.child('amount').val() % 100 === 0"
+        }
+      },
       "buzzes": {
         "$round": {
           "$team": {

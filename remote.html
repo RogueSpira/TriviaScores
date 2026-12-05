@@ -254,21 +254,14 @@ $("tab-game").onclick = e => {
 };
 
 /* ---------- TV ---------- */
-const TV_BTNS = [["Start"], ["title:soon", "Starting Soon"], ["title:night", "Trivia Night"],
-  ["Jeopardy"], ["qr:join", "Join QR"], ["jeopardy", "Board"],
-  ["Scores"], ["leaderboard", "Leaderboard"], ["wheel", "Wheel"],
-  ["Music &amp; Feud"], ["song", "Song card"], ["qr:survey", "Survey QR"], ["feud", "Feud board"]];
 function renderTV(){
-  const tv = view.tv || {};
-  const key = tv.display === "title" ? "title:" + tv.title : tv.display === "qr" ? "qr:" + tv.qr : tv.display;
-  // the laptop sends tonight's On TV buttons (only tonight's games, in night order); older laptops: the fixed list
-  const groups = Array.isArray(view.tvBtns) && view.tvBtns.length ? view.tvBtns.filter(g => g.cap !== "Finale")
-    .map(g => `<div class="cap">${esc(g.cap)}</div>` + g.btns.filter(b => b[0] !== "reveal").map(b => `<button class="b ${b[2] ? "on" : ""}" data-tv="${esc(b[0])}">${esc(b[1])}</button>`).join("")).join("")
-    : TV_BTNS.map(b => b.length === 1 ? `<div class="cap">${b[0]}</div>` : `<button class="b ${key === b[0] ? "on" : ""}" data-tv="${b[0]}">${b[1]}</button>`).join("");
+  // the laptop sends tonight's On TV buttons (only tonight's games, in night order); the reveal stays on the laptop
+  const groups = (view.tvBtns || []).filter(g => g.cap !== "Finale")
+    .map(g => `<div class="cap">${esc(g.cap)}</div>` + g.btns.filter(b => b[0] !== "reveal").map(b => `<button class="b ${b[2] ? "on" : ""}" data-tv="${esc(b[0])}">${esc(b[1])}</button>`).join("")).join("");
   paint("tab-tv", `<div class="card"><div class="lbl">On TV</div><div class="tvgrid">` + groups +
     `</div><div class="note">The leaderboard reveal and scoring stay on the laptop.</div></div>` + gachaHTML());
 }
-// 🎁 Gachapon: a bonus prize pull for a team (plays over whatever the TV shows). Tap Pull for… then the team.
+// 🎁 Gachapon: a free or bought prize pull for a team (plays over whatever the TV shows). Tap Free / Buy, then the team.
 let gPick = "";   // "" | "free" | "buy"
 function gachaHTML(){
   const g = view.gacha;
@@ -320,8 +313,8 @@ function renderJeop(){
     const n = B.cats.length;
     h += `<div class="card">
       ${j.game ? `<div class="note">Board: <b>${esc(j.game)}</b></div>` : ""}
-      <div class="seg"><button class="b ${j.board === "r1" ? "on" : ""}" data-j="board" data-arg="r1">Jeopardy</button>
-        <button class="b ${j.board === "g1" ? "on" : ""}" data-j="board" data-arg="g1">Gambling</button></div>
+      ${!view.night || view.night.rounds.includes("jeopardy") ? `<div class="seg"><button class="b ${j.board === "r1" ? "on" : ""}" data-j="board" data-arg="r1">Jeopardy</button>
+        <button class="b ${j.board === "g1" ? "on" : ""}" data-j="board" data-arg="g1">Gamble</button></div>` : ""}
       <div class="row"><span class="note grow">${j.cats} of ${n} categories showing</span>
         <button class="b primary" data-j="revealNext" ${j.cats >= n ? "disabled" : ""}>Reveal next</button>
         <button class="b" data-j="revealAll" ${j.cats >= n ? "disabled" : ""}>All</button></div></div>`;

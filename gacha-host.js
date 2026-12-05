@@ -92,6 +92,9 @@
     if (Array.isArray(d.prizes)) { G.prizes = d.prizes; G.left = leftOf(d.prizes); }
     if (Array.isArray(d.log)) G.log = d.log;
     if (typeof d.cost === "number" && !costEditing()) G.cost = d.cost;
+    // after a refresh: the last pull (tonight's, not put back) is still offered for Show again / Put back
+    if (!G.latest && Array.isArray(d.log) && d.log[0] && !d.log[0].back && d.log[0].at > Date.now() - 12 * 3600 * 1000) G.latest = d.log[0];
+    if (G.latest && Array.isArray(d.log)) { const e = d.log.find(x => x.id === G.latest.id); if (e) G.latest.back = e.back; }
     G.loaded = true;
     paintAll();
   }

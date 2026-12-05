@@ -16,7 +16,7 @@
   const KavaGames = {
     // Register a game. Required: id (lowercase letters, numbers, dashes), name.
     // round: true = can be picked for Round 1, 2 or 3 in the night planner (the gamble rounds are fixed).
-    // See games/example.js for every optional part (laptop, TV, phone remote, run sheet, tour).
+    // See games/super-gamble.js for a complete game (laptop, TV, phone remote, run sheet, tour).
     register(g) {
       if (!g || !ID.test(String(g.id || "")) || !g.name) { console.warn("KavaGames: a game needs an id and a name", g); return; }
       if (games.some(x => x.id === g.id)) { console.warn("KavaGames: two games use the id", g.id); return; }
@@ -42,7 +42,7 @@
   KavaGames.register({ id: "jeopardy", name: "Jeopardy", icon: "\u{1F7E6}", builtin: true, view: "jeopardy", tvGroup: "jeopardy",
     library: true, libraryNoun: "board", blurb: "5 categories × 5 questions, phone buzzers, prize questions." });
   KavaGames.register({ id: "music", name: "Music", icon: "\u{1F3B5}", builtin: true, view: "music", tvGroup: "music",
-    blurb: "Song clips; teams write title, artist and year." });
+    library: true, libraryNoun: "song set", blurb: "Song clips; teams write title, artist and year." });
   KavaGames.register({ id: "feud", name: "Feud", icon: "\u{1F4CB}", builtin: true, view: "feud", tvGroup: "feud",
     blurb: "Survey on phones, then buzz-in races on the board." });
   // Gamble isn't picked for a round: it always runs after Round 2 and after Round 3

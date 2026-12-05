@@ -48,7 +48,8 @@ function cleanTeam(t, i) {
 }
 
 // sanitize the music round:
-// { clip, songs:[{id,yt,start,title,artist,year}], marks:{teamId:{songId:[t,a,y]}}, applied:{teamId:points} }
+// { clip, songs:[{id,yt,start,title,artist,year}], marks:{teamId:{songId:[t,a,y]}}, applied:{teamId:points},
+//   set:{ id, name } = the saved song set (generic library, game "music") these songs came from }
 const safeKey = k => String(k).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 function cleanMusic(m) {
   if (!m || typeof m !== "object") return null;
@@ -82,10 +83,11 @@ function cleanMusic(m) {
       if (n) applied[safeKey(tid)] = n;
     }
   }
+  const set = m.set && /^gl_[A-Za-z0-9]{4,30}$/.test(String(m.set.id || "")) ? { id: String(m.set.id), name: str(m.set.name, 60) || "Untitled set" } : null;
   return {
     clip: Math.max(5, Math.min(120, Math.round(Number(m.clip) || 30))),
     points: Math.max(1, Math.min(10000, Math.round(Number(m.points) || 100))),
-    songs, marks, applied
+    songs, marks, applied, set
   };
 }
 

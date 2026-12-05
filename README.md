@@ -9,12 +9,22 @@ Separate site from voting and feud — deploy on its own.
 ## Files
 ```
 trivia-scores/
-├── scores-host.html               ← your control tool (laptop): wheel, scoring, bids, music round
-├── scores-board.html              ← TV: standings, reveal, wheel, "Song N" card, QR cards, title screens, Feud board
+├── scores-host.html               ← your control tool (laptop): teams & scores, Jeopardy, Gamble, Music, Feud, Wheel
+├── scores-board.html              ← TV: standings, reveal, wheel, Song card, QR cards, titles, boards, prize screen, games
+├── remote.html + remote-host.js   ← phone remote (and the laptop side that answers it)
+├── buzz.html + kava-buzz.js       ← team phones: buzzer + bet screen (Firebase)
+├── buzz-host.js                   ← the laptop side of the phone buzzers
+├── host-help.js                   ← Host / Build modes, run sheet, tutorials
+├── gacha-host.js                  ← gachapon prize machine (inventory, free / bought pulls)
+├── music-lib.js                   ← saved song sets for the Music round
+├── games/registry.js              ← the list of games a night can use (add new games here)
+├── games/night-host.js            ← night planner + Host mode following tonight's plan + the toolkit games use
+├── games/super-gamble.js          ← Super Gamble
+├── firebase-rules.json            ← paste into Firebase → Realtime Database → Rules (after editing the PIN)
 ├── assets/                        ← Mandarin logo, background pattern, Manny
 ├── netlify.toml
 ├── package.json
-└── netlify/functions/scores.mjs   ← backend (persists teams + scores)
+└── netlify/functions/scores.mjs   ← backend (teams, scores, boards, sets, night plans, prizes)
 ```
 
 ## Deploy (GitHub → Netlify, same as the others)
@@ -52,6 +62,10 @@ buzz in and be recognized here without re-entering anything. Not active yet; jus
 built so it's possible without a rewrite.
 
 ## Music round (Music button, top left)
+- **Song sets** (Dec 4): the songs are saved as sets, like Jeopardy boards. Build → Music: **Save to the library**,
+  **+ New blank set**, **Duplicate**, **Delete**, rename, or load another set; edits save to the loaded set by
+  themselves. Host → Music: **Tonight's songs** picks the set (the night plan can pick it ahead of time; it loads by
+  itself before any checkmarks are given).
 - **Play on: TV / This laptop** (next to Edit songs). **TV** (default): the cast TV tab plays the clips,
   so the sound comes out of the TV; the laptop shows the countdown and ■ stops it early. Click the TV
   screen once per night so it's allowed to play sound. **This laptop**: the old way (the YouTube player on
@@ -124,7 +138,7 @@ to talk to it). Without it, the Feud tab shows "Can't reach the Feud site."
 ## Points
 - Each team has three lines: name + total, then points (type an amount and +/−, or
   one-click **+250 / +500 / +1,000**), then the bid line.
-- (The Bids on/off toggle was removed Dec 4: the bid line is always shown.)
+- The bid line also has the two gachapon buttons (**🎁 Free**, **🎁 −500**): see "Gachapon" below.
 
 ## Leaderboard reveal
 - **Reveal** in the On TV bar puts every team face-down on the TV ("? ? ?").
@@ -341,9 +355,9 @@ pops up from his corner, grows and shakes, then goes back to normal.
 ## Header layout (Oct 22)
 Top to bottom, the laptop header now reads in one direction:
 1. **On TV** strip — what the room sees (same buttons as before, in night order).
-2. **Laptop** tabs — Jeopardy · Music · Feud · Wheel (night order). Opens on the tool you used last.
+2. **Laptop** tabs — tonight's games in night order (see "Modular nights"), then Wheel.
 3. **Tool bar** for that tool, attached under its tab, same look for every tool:
-   - Jeopardy: Play / Edit questions / Saved boards, then Board: Jeopardy / Gambling, then the saved-board name.
+   - Jeopardy / Gamble: Play / Edit questions / Saved boards (or gamble sets), then the saved board / set name.
    - Music: Play on TV / This laptop, clip length and points, Edit songs, New round.
    - Feud: 1 Surveys / 2 Build boards / 3 Play.
    - Wheel: a one-line hint.
@@ -358,19 +372,21 @@ Top to bottom, the laptop header now reads in one direction:
 
 ## Host / Build modes, Run sheet, Tutorials (Oct 23) — host-help.js
 - **Host / Build** switch: first thing in the laptop header, before the tool tabs. The mode decides what you see:
-  - **Host** (running tonight): Jeopardy = the board plus Board: Jeopardy / Gambling and **Tonight's board** (pick a
-    saved board — no section tabs). Music = the player (Play on TV / This laptop, New round). TV strip, scoreboard,
-    buzzers bar and Wheel are all here.
+  - **Host** (running tonight): only tonight's games (from the night plan). Jeopardy = the board plus **Tonight's
+    board**; Gamble = the gamble board plus **Tonight's gamble set**; Music = the player plus **Tonight's songs**. TV
+    strip, scoreboard, buzzers bar and Wheel are all here.
   - **Build** (making things ahead of time): Jeopardy opens straight into **Edit questions** (tabs: Edit questions
-    / Saved boards — no Play). Music opens straight into the song editor (clip length / points). No scoreboard, no
-    buzzers bar, no Wheel — the editor gets the full width. The **On TV** strip always stays.
+    / Saved boards — no Play). Music opens straight into the song editor and its song sets. Also: 📅 Night (the
+    planner), every game (to prepare future nights) and 🎁 Prizes. No scoreboard, no buzzers bar, no Wheel — the
+    editor gets the full width. The **On TV** strip always stays.
   - **Feud** has its own steps, so it ignores the mode (switch greyed out; everything shown, scoreboard back).
   - Remembered per laptop; `?mode=build` / `?mode=host` in the address opens in that mode.
 - **Run sheet & help**: a tab on the left edge slides out the run sheet — Tutorials at the top, then the night as a
-  checklist (Before doors → Jeopardy → Midpoint gamble → Music → Feud → Final gamble & finale). **Go** does the step
+  checklist built from tonight's plan (Before doors → Round 1 → Round 2 → Midpoint gamble → Round 3 → Final gamble &
+  finale). **Go** does the step
   (switching to Host if needed), **Show me** starts its tutorial. Ticks are remembered for the day. Click outside to
   close.
-- **Tutorials**: Getting set up, Jeopardy, Gambling, Music round, Feud, Scores & the finale — they dim the page and
+- **Tutorials**: Getting set up, tonight's games, Gambling, Scores & the finale — they dim the page and
   ring the real button. The TV step says to use the bookmark on the TV (or Open ↗ and cast).
 - Colors (Oct 23): teal for buttons, **gold** for "you are here" (Host/Build, the open tool, the selected
   category). The per-section rainbow colors were removed.
@@ -379,142 +395,84 @@ Top to bottom, the laptop header now reads in one direction:
 - The phone remote switches the laptop to Host mode if it was left in Build.
 
 
-## Buzzer fix (Dec 4) — "You buzzed in first" when they weren't
-- Cause: the phone showed its own buzz the instant it was tapped, using a time the phone guessed for itself, before
-  it had heard about faster teams. The "keep every buzz" safety net then kept that guess forever instead of the
-  server's real time, so the phone could say "First!" while the laptop and TV (correctly) showed another team.
-  If the server turned a buzz down (buzzers just closed, team locked), the phone could also keep a buzz that
-  never counted.
-- Fix: the phone shows **Sent…** until the server confirms the buzz (usually a fraction of a second), then shows its
-  real place using the server's times. A turned-down buzz is dropped and the button frees up. Every screen now keeps
-  the server's time for each buzz. Laptop, TV and phone remote behave the same as before.
+## December 2026 changes (Dec 4)
 
-## Gachapon prize machine (Dec 4) — gacha-host.js
-Replaces the physical gachapon machine: a pull picks a random prize from your inventory, takes one off the list and
-plays a gachapon animation on the TV.
+### Buzzer fix — "You buzzed in first" when they weren't
+The phone showed its own buzz the moment it was tapped, with a time it guessed, before it heard about faster teams, and
+kept that guess. Now the phone shows **Sent…** until the server confirms the buzz, then its real place from the server's
+times. A buzz the server turns down is dropped. (Laptop, TV and remote always had the right order.)
 
-**Prize inventory — Build → 🎁 Prizes** (the tab sits next to Feud, where Wheel is in Host mode)
-- Type each prize and how many you have (+ / − or type the number). **Paste a list** takes one prize per line,
-  e.g. `Sticker pack x 10`, `Free kava shell, 3`, `Keychain 5` (no number = 1). A name already on the list adds to it.
-- Every capsule is equally likely, like a real machine: a prize with 10 left comes up 10× as often as one with 1 left.
-  The % next to each prize is its chance on the next pull. Prizes at 0 are skipped.
-- **Recent pulls** lists who got what. **Put back** undoes a pull (wrong team, accidental tap): the prize goes back in.
-- **Test on TV** plays the animation with a random prize from the list without using anything up.
-- The inventory is saved on its own on the server, so the regular scoreboard autosave can never undo a pull.
+### Gachapon prize machine — gacha-host.js
+Replaces the physical machine: a pull picks a random prize from the inventory, takes one off the count, and plays a
+gachapon animation on the TV (crank, capsule drops, wiggles, pops open with the prize and the team's name).
+- **Inventory — Build → 🎁 Prizes**: each prize and how many (+ / − or type it); **Paste a list** (one per line:
+  `Sticker pack x 10`, `Free kava shell, 3`, `Keychain 5`; no number = 1). Every capsule is equally likely, so a prize
+  with 10 left comes up 10× as often as one with 1 (the % shows each one's chance). **Recent pulls** with **Put back**
+  (undo; a bought pull also gets its points back). **Price to buy a pull** (default 500). **Test on TV** (nothing used up).
+- **Prize questions** (🎁 switch on Jeopardy and Super Gamble questions): answered right = a pull, with the **right
+  answer big across the top** of the prize screen. "Show prize again" re-shows the same prize.
+- **On each team** (Host, bottom line, left of the Bid box): **🎁 Free** = a free pull; **🎁 −500** = the team buys
+  one: the price comes off its score ("gachapon" in Score history) and the TV shows the math (total floats in, a red
+  −500 hits it, it counts down to the new total). Greyed out when the team can't afford it or the machine is empty.
+- **🎁 Prizes** (team panel toolbar): capsules left; click for the last pull (**Show again**, **Put back**, **Edit prizes**).
+  The prize screen goes away by itself after ~19 s.
+- Empty machine: no points are taken; a prize question still plays and ends in "Mystery prize — see the host".
+- Phone remote, TV tab: **🎁 Free pull** / **🎁 Buy** → tap the team; Show again / Put back.
+- The Bids on/off toggle was removed; the Bid box is always on each team.
 
-**Prize questions (Jeopardy)** — the 🎁 Prize switch in Edit questions works as before. When one is marked **Correct**,
-the TV shows the Correct flash, then the Gachapon screen: the **correct answer stays big across the top**, the machine
-cranks, a capsule drops out, wiggles and pops open with the prize and the team's name (about 6 seconds, then it stays up
-~13 more seconds). The laptop's answer panel says "Shell Shocked pulled: Keychain" with **Show prize again** (same prize,
-nothing else used up). Points added by hand instead? The panel shows **Pull prize for <team>**.
+### Modular nights — games/registry.js, games/night-host.js
+Each night is built from games: **Round 1, 2 and 3** are picked per night; the **gamble rounds are fixed** (after
+Round 2 and after Round 3, every night).
+- **Build → 📅 Night**: plan nights by date. Pick each round's game and what it plays (Jeopardy board, song set,
+  Super Gamble question set) and tonight's **gamble set**. A game can be in one round only (picking it again swaps).
+  Notes, **Copy this night to** another date, **Delete this plan**, past nights listed underneath. "Tonight" runs until
+  6 am. A night with no plan uses Jeopardy · Music · Feud.
+- **Host mode follows the plan**: tool tabs numbered **1 · 2 · G · 3** then Wheel; the On TV strip shows tonight's
+  groups in night order (**Join QR** is under Start); the run sheet and tutorials follow the plan; the phone remote's tabs
+  and TV buttons too. The "Tonight …" chip under the tabs opens the planner. Tonight's planned board / gamble set /
+  song set / question set **load by themselves** as long as nothing in that game has been played yet.
+- **Gamble is its own tool**, with its own saved **gamble sets** (Build → Gamble → Saved gamble sets). Jeopardy boards
+  are Round 1 only. The Gamble tab (or **Gamble board** on the On TV strip) switches the board in play; Jeopardy /
+  **Board** switches back, so the laptop and TV always agree. One time, automatically: every saved board's gamble
+  questions became a gamble set named "<board> — gamble", and the loaded one stays linked.
 
-**Free and bought pulls (Dec 4, later) — on each team** (Host mode, bottom line of every team, left of the Bid box)
-- **🎁 Free** — a free pull for that team (lowest score, a great moment…). The TV plays the pull over whatever it's showing,
-  with "Bonus Gachapon!" on top.
-- **🎁 −500** — the team buys a pull: the price comes off its score right away (Score history: "gachapon"), then the TV
-  plays the pull. Across the top, in the Jeopardy point-value font (no box): the team's total floats in, a red "−500"
-  flies in and hits it, the total shakes and counts down, then the new total pops in. Greyed out when the team doesn't have enough points.
-- The price is set in **Build → Prizes → Price to buy a pull** (default 500).
-- **🎁 Prizes** (team panel toolbar, where Bids on/off was) shows how many capsules are left. Click it for the last pull:
-  **Show again**, **Put back** (a bought pull gets its points back: "prize refund" in Score history), **Edit prizes**.
-  The prize screen goes away on its own (~19 s); Put back also takes it off the TV.
-- Out of prizes: both buttons grey out. A prize question still plays, ending in "Mystery prize! — see the host".
-- The **Bids on/off** toggle is gone: the Bid box is always on each team (it now says "Bid" inside the box).
+### Adding a new game (games are written with Claude)
+A game is one file, `games/<game-id>.js`, that calls `KavaGames.register({ id, name, ... })`, plus its id in `INSTALLED`
+at the top of `games/registry.js`. `games/super-gamble.js` is a complete example. The game then shows up in the planner,
+and on nights it's planned it gets a tool tab, an On TV button, a phone-remote tab, run-sheet steps and a tutorial.
+- A game can define: `open(el, api)` (its laptop area, Host and Build), `tv.render(box, data, H)` + `tv.css` (the TV),
+  `showOnTV(api)`, `remote.view(api)` / `remote.run(fn, args, api)` (phone remote), `sheet` (run-sheet steps), `tour`,
+  `reset(api)` (Reset for tonight), `library: true` + `libraryNoun` (saved sets picked per night).
+- The toolkit (`api`): `teams()`, `addPoints(teamId, points, note)`, `tv.show / tv.update / tv.isShowing`,
+  `data.load / data.save`, `lib.list / get / save / del / rename / played`, `pick()`, `buzz()` (phone buzzers, incl.
+  `wagerAsk / wagerLock / wagerClear / bidFor` for bets on phones), `onBuzz(fn)`, `gacha(team, answer, cat, value)`,
+  `toast(msg)`, `esc(text)`, `mode()`. Nothing to add on the server: `gdata`, `glib_*` and `gplay` cover any game.
 
-**Phone remote** — TV tab: **🎁 Free pull** or **🎁 Buy (−500)** → tap the team; Show again / Put back. Jeopardy tab: a prize
-question shows who pulled what, or **Pull prize for <team>**.
-
-Run sheet: "Check the prize inventory" is under Before doors. Tutorials (Jeopardy, Scores & the finale) cover both kinds
-of pull. **Reset for tonight** starts prize questions fresh but keeps the inventory.
-Server actions: `gacha` (GET), `gacha_save`, `gacha_pull`, `gacha_show`, `gacha_return`.
-
-## Cleanup (Dec 4)
-Removed things that no longer did anything: the "Take prize screen off TV" buttons (laptop, Jeopardy panel, phone) and the
-server's `gacha_hide`, the old Prize-screen code from before the Gachapon (`jplay` prize field), the Bids on/off toggle and
-its leftover label style, and two unused page exports (`jShowPrize`, `showRunSheet`).
-Note: the repo also has an old copy of the whole tool in a `scores/` folder. The site doesn't use it; delete that folder in
-GitHub if you don't want it (uploading files can't remove it).
-
-
-## Modular nights (Dec 4) — games/registry.js, games/night-host.js
-Each night is now built from games: **Round 1, Round 2, Round 3** are picked per night; the **gamble rounds are fixed**
-(after Round 2 and after Round 3, every night).
-
-**Plan nights — Build → 📅 Night**
-- **+ Plan a night** (pick a date). For each round pick a game, and for games with saved sets (Jeopardy boards) pick which
-  one. The midpoint gamble picks tonight's **gamble set** (the final gamble uses the same set's 2 categories left).
-- A game can only be in one round (picking it again swaps the two rounds). "No game this round" is allowed.
-- Notes per night, **Copy this night to** another date, **Delete this plan**. Past nights are listed underneath.
-- "Tonight" runs until 6 am, so a night that goes past midnight keeps its plan. A night with no plan uses
-  Jeopardy · Music · Feud.
-
-**On the night — Host mode follows the plan**
-- Tool tabs show tonight's games in order, numbered: **1 · 2 · G (Gamble) · 3**, then Wheel. The chip under the tabs
-  ("Tonight Thu Dec 10: …") opens the planner.
-- The **On TV** strip shows only tonight's groups, in night order (Start · round 1 · round 2 · Gamble · round 3 · Scores ·
-  Finale). **Join QR** moved to Start (any game can use the phone buzzers).
-- Tonight's planned Jeopardy board and gamble set **load by themselves** when Host mode opens, as long as nothing's been
-  played yet (otherwise it tells you to pick it in Tonight's board / gamble set).
-- The **run sheet** is built from the plan (Before doors → Round 1 → Round 2 → Midpoint gamble → Round 3 → Final gamble &
-  finale), and the **tutorials** list tonight's games.
-- The **phone remote**'s tabs and TV buttons follow tonight's plan too.
-- **Build** mode shows every game (to prepare future nights), plus Night and Prizes.
-
-**Gamble is its own tool now**
-- **Gamble** tab (Host): the 3-category board, played exactly as before. Clicking the Gamble tab (or **Gamble board** on the
-  On TV strip) switches the board in play; clicking Jeopardy / **Board** switches back. The laptop and TV always agree.
-- Gamble questions live in **gamble sets** (Build → Gamble → Saved gamble sets), separate from Jeopardy boards, so a night
-  without Jeopardy still has its gambles. **Jeopardy boards are Round 1 only** now.
-- **Moved automatically (once):** every saved Jeopardy board that had gamble questions got a gamble set named
-  "<board> — gamble", and the gamble board that was loaded is linked to its set. Nothing to do.
-
-## Adding a new game
-A game is one file in the **games** folder (games are written with Claude). `games/super-gamble.js` is a complete example.
-1. Make `games/<game-id>.js` that calls `KavaGames.register({ id, name, ... })`.
-2. Add `"<game-id>"` to `INSTALLED` at the top of `games/registry.js`.
-3. Upload both files. The game appears in the night planner, and on nights it's planned it gets a tool tab, an On TV
-   button, a phone-remote tab, run-sheet steps and a tutorial.
-
-What a game file can define (all optional except id/name):
-- `open(el, api)` — draws the game's tool area on the laptop (Host and Build; `api.mode()` says which).
-- `tv.render(box, data, H)` + `tv.css` — draws the TV. `data` is whatever the laptop sent with `api.tv.show(data)`.
-  `H` has `esc`, sounds (`ding`, `chime`, `buzzer`, `fanfare`), `confetti()`, `mannyParty()`, `isNew`, `teams()`.
-- `showOnTV(api)` — what its On TV button does (default: switch the TV to the game).
-- `remote.view(api)` / `remote.run(fn, args, api)` — phone-remote cards of buttons, and what a tap does.
-- `sheet: [{ key, title, text, go(api) }]` — run-sheet steps for its round. `tour: { name, steps: [[selector, title, text]] }`.
-- `reset(api)` — what **Reset for tonight** does for it. `library: true` + `libraryNoun` — saved sets picked per night.
-
-The toolkit (`api`) every game gets: `teams()`, `addPoints(teamId, points, note)` (Score history + undo), `tv.show / tv.update /
-tv.isShowing`, `data.load / data.save` (the game's own storage), `lib.list / get / save / del / rename / played` (saved
-sets), `pick()` (tonight's planned set), `buzz()` (phone buzzers: `newQuestion`, `open`, `close`, `order`…), `onBuzz(fn)`,
-`gacha(team, answer, cat, value)` (with an answer it's a prize-question pull showing that answer), `toast(msg)`, `esc(text)`,
-`mode()`. Server side there's nothing to add: games store their data with `gdata`, saved sets with `glib_*`, and their TV
-picture with `gplay` (all in scores.mjs).
-
-## 💰 Super Gamble (Dec 4) — games/super-gamble.js
-Multiple choice with a bet, ~10 questions a round. Pick it for a round in Build → Night (with tonight's question set).
-
-**Playing it (Host → Super Gamble)**
-1. Click a question number: the question goes on the TV ("Buzz in!") and the phone buzzers open (no countdown).
-2. The **first team to buzz** plays it; the buzzers close. (No buzzers? Click the team.) Everyone else sits it out.
-3. Type the team's bet (or **25% / Half / All in**). Max bet = their points; teams below the **minimum ceiling**
-   (default 500, set in Build) can still bet up to that. A bigger number is capped. **Lock bet** (or Enter).
+### 💰 Super Gamble — games/super-gamble.js
+Multiple choice with a bet, ~10 questions a round.
+1. Click a question number: the question goes on the TV ("Buzz in!") and the phone buzzers open.
+2. The **first team to buzz** plays it (buzzers close). No buzzers? Click the team. Everyone else sits it out.
+3. **The team bets on its phone**: its buzzer turns into a bet screen (−100 / +100 / +500 / 0 / Half / All in, steps of
+   100, up to its max) → **Send bet**. It fills in on the laptop ("Their phone sent 600"); the host checks it and
+   **Lock bet** (or Enter). The host can always type a different number. Max bet = the team's points, or the
+   **minimum ceiling** (default 500, set in Build) for teams below it. The phone then shows "Bet locked".
 4. The answers appear on the TV, colour-coded: **A red, B blue, C yellow, D green**. Click the answer the team gives.
-5. Right = **+ bet**, wrong = **− bet** (a score can go below 0). The TV lights the right answer, marks a wrong pick with ✗
-   and shows the score math. **Undo result** takes the points back if you clicked the wrong one.
-6. 🎁 **Prize questions** (marked in Build, only the host sees the 🎁): answered right = a gachapon pull, with the right
-   answer shown on the prize screen.
-7. **Next question**. Played numbers are crossed out. "Nobody / skip" shows the answer with no points.
+5. Right = **+ bet**, wrong = **− bet** (a score can go below 0). The TV lights the right answer, marks a wrong pick
+   with ✗ and shows the score math. **Undo result** fixes a misclick. 🎁 prize questions: right = a gachapon pull.
+6. **Next question**. Played numbers are crossed out; "Nobody / skip" shows the answer with no points.
+- **Build → Super Gamble**: saved **question sets** (save, new blank, duplicate, delete, rename). Each question: text,
+  answers A–D (C and D optional), click a coloured letter for the right one, 🎁 Prize switch, move up/down.
+- **Phone remote**: pick a question, who buzzed, bet buttons and Lock, A–D answer buttons, Next.
+- **50/50 (later)**: the game can already take two wrong answers off the board (`fiftyFifty()`); there's no button for
+  it until it's decided how teams earn one.
 
-**Making questions (Build → Super Gamble)** — saved **question sets** (save, new blank, duplicate, delete, rename). Each
-question: text, answers A–D (C and D optional: leave them empty for a 2-answer question), click a coloured letter to mark
-the right one, 🎁 Prize switch, move up/down. Edits save to the set automatically.
+**Firebase rules (needed for bets on phones):** `firebase-rules.json` has a new `wagerBids` section: only the team being
+asked can send a bet, only while it's being asked, only a multiple of 100 up to its max. Paste the whole file into
+Firebase → Realtime Database → Rules (put your host PIN back in place of `CHANGE-THIS-HOST-PIN`) and **Publish**.
+Until then, bets still work the old way: the team says it and the host types it.
 
-**Phone remote**: the Super Gamble tab follows along: pick a question, who buzzed, bet buttons (+100 / +500 / +1,000 /
-Half / All in / Clear) and Lock, the A–D answer buttons, Next.
-
-**50/50 (later)**: the game already supports taking two wrong answers off the board (`fiftyFifty()` in the file; the TV,
-laptop and phone skip hidden answers). There's no button for it until we decide how teams earn one.
-
-Quick Questions (the earlier example game) was removed. If `games/example.js` is still in GitHub, it's no longer loaded;
-delete it there if you like.
+### Cleanup
+Removed things that no longer did anything: "Take prize screen off TV", the old Prize-screen code from before the
+Gachapon, the Bids on/off toggle, the Jeopardy/Gambling board switch (now tool tabs), the Quick Questions example game,
+and a few unused exports. The repo also has an old copy of the whole tool in a `scores/` folder; the site doesn't use
+it. Delete that folder (and `games/example.js`, if you uploaded it) in GitHub if you don't want them.
