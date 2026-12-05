@@ -177,14 +177,16 @@
     if (!p.used.includes(p.cur)) p.used.push(p.cur);
     persist(); await tv(); draw();
     // exact guesses pull a prize (after the number line has played out on the TV)
-    const exact = rows.filter(r => r.exact);
+    const exact = rows.filter(r => r.exact), res = p.result;   // (kept: Next can move on before the prize is pulled)
     if (exact.length) {
+      prizeComing = Date.now() + 6500 + 21000 * exact.length;   // the next question waits for these prizes
       await new Promise(res => setTimeout(res, 6500));
       for (const r of exact) {
         const t = teamsNow().find(z => z.id === r.team); if (!t) continue;
         const pull = await api.gacha(t, { text: fmt(a, x) + " — spot on!" }, "Closest Wins", r.pts || null);
-        if (pull) { p.result.prizes.push({ name: r.name, prize: pull.prize || "a prize" }); persist(); draw(); }
+        if (pull) { res.prizes.push({ name: r.name, prize: pull.prize || "a prize" }); persist(); draw(); }
       }
+      prizeComing = 0;   // from here the prize animation itself (Gacha) says how long
     }
   }
   function undo(){
@@ -195,10 +197,34 @@
     api.toast("Points taken back (a prize already pulled stays; use Put back if needed)");
   }
   function next(){
+    const from = S.play.cur, i = nextIndex(from);
     Object.assign(S.play, { cur: -1, stage: "idle", guesses: {}, result: null });
     const bz = api.buzz(); if (bz) bz.askClear();
-    persist(); tv(); draw();
+    if (i >= 0) { persist(); return startWhenClear(i); }
+    persist(); tv(); draw(); api.toast("That was the last question");
   }
+  let prizeComing = 0;
+  // Starting while a prize animation is on the TV waits until it's off the screen (or Start now).
+  let hold = null;   // { i, at }
+  function startWhenClear(i){
+    const left = Math.max(api.prizeLeft ? api.prizeLeft() : 0, prizeComing - Date.now());   // (a prize about to be pulled counts too)
+    if (left < 400) { hold = null; return ask(i); }
+    hold = { i, at: Date.now() + left };
+    clearTimeout(hold.t); hold.t = setTimeout(() => { if (hold && hold.i === i) { hold = null; ask(i); } }, left);
+    clearInterval(holdTick); holdTick = setInterval(() => { if (!hold) return clearInterval(holdTick); const c = el && el.querySelector("[data-hold-left]"); if (c) c.textContent = Math.max(0, Math.ceil((hold.at - Date.now()) / 1000)) + "s"; }, 250);
+    draw();
+  }
+  let holdTick = null;
+  function cancelHold(){ if (hold) { clearTimeout(hold.t); hold = null; draw(); } }
+  const holdPanel = () => hold ? `<div class="hold-note">&#127873; <b>Question ${hold.i + 1}</b> starts when the prize is off the TV &mdash; <span data-hold-left>${Math.max(0, Math.ceil((hold.at - Date.now()) / 1000))}s</span></div>
+        <div class="sg-row"><button class="mbtn primary" data-act="holdnow">Start now</button><button class="linkbtn" data-act="holdcancel">cancel</button></div>` : "";
+  // Next: straight on to the next unplayed question (in order, after this one)
+  function nextIndex(from){
+    const n = S.qs.length;
+    for (let k = 1; k <= n; k++) { const i = (from + k + n) % n; if (ready(i) && !S.play.used.includes(i) && i !== from) return i; }
+    return -1;
+  }
+
   function markPlayed(){
     if (!S.set.id) return;
     const key = "kavaCWPlayed:" + S.set.id, day = new Date().toDateString();
@@ -242,6 +268,7 @@
     if (p.stage === "idle" && p.sel !== null && p.used.includes(p.sel) && S.qs[p.sel]) panel = `<div class="cw-q">${esc(S.qs[p.sel].q)}</div>
         <div class="sg-note">Answer: <b>${esc(fmt(parseNum(S.qs[p.sel].answer), S.qs[p.sel]))}</b> &middot; question ${p.sel + 1} has been played.</div>
         <div class="sg-row"><button class="mbtn primary" data-act="replay">Play it again</button><button class="mbtn" data-act="resetq" title="Marks it unplayed (scores don't change)">Reset this question</button><button class="linkbtn" data-act="unsel">cancel</button></div>`;
+    else if (p.stage === "idle" && hold) panel = holdPanel();
     else if (p.stage === "idle") panel = `<div class="sg-note">${readyCount() ? "Click a question to put it on the TV. The clock starts and every phone gets a number box." : "No finished questions in this set. Make them in <b>Build &rarr; Closest Wins</b>."}</div>
         <div class="sg-row"><button class="mbtn" data-act="tvidle">Closest Wins title on the TV</button></div>`;
     else {
@@ -270,7 +297,7 @@
         panel = head + `<table class="cw-tab res"><tbody>${rows || `<tr><td>No guesses came in.</td></tr>`}</tbody></table>
           ${r.rows.some(z => z.exact) && !r.prizes.length ? `<div class="sg-note">&#127873; Exact guess! The prize pull goes on the TV after the reveal.</div>` : ""}
           ${r.prizes.map(z => `<div class="sg-note">&#127873; ${esc(z.name)} pulled: <b>${esc(z.prize)}</b></div>`).join("")}
-          <div class="sg-row"><button class="mbtn primary" data-act="next">Next question &rarr;</button><button class="mbtn" data-act="undo" title="Takes the points back off">Undo points</button></div>`;
+          <div class="sg-row"><button class="mbtn primary" data-act="next">${nextIndex(p.cur) >= 0 ? "Next question &rarr;" : "Done &mdash; back to the questions"}</button><button class="mbtn" data-act="undo" title="Takes the points back off">Undo points</button></div>`;
       }
     }
     el.innerHTML = `<div class="sg">
@@ -330,7 +357,7 @@
       const d = b.dataset, i = d.i !== undefined ? +d.i : null;
       if (d.ask !== undefined) {
         const k = +d.ask;
-        if (S.play.stage === "idle" && S.play.used.includes(k)) { S.play.sel = k; draw(); } else if (S.play.stage === "idle") ask(k);
+        if (S.play.stage === "idle" && S.play.used.includes(k)) { S.play.sel = k; draw(); } else if (S.play.stage === "idle") startWhenClear(k);
       }
       else if (d.move) { const j = i + +d.move; [S.qs[i], S.qs[j]] = [S.qs[j], S.qs[i]]; persist(true); drawBuild(); }
       else if (d.rm !== undefined) { const x = S.qs[+d.rm]; if ((x.q || x.answer) && !confirm(`Remove question ${+d.rm + 1}?`)) return; S.qs.splice(+d.rm, 1); if (!S.qs.length) S.qs.push(blankQ()); persist(true); drawBuild(); }
@@ -340,7 +367,9 @@
         case "reveal": reveal(); break;
         case "undo": undo(); break;
         case "next": next(); break;
-        case "replay": { const k = S.play.sel; S.play.sel = null; ask(k); break; }
+        case "replay": { const k = S.play.sel; S.play.sel = null; startWhenClear(k); break; }
+        case "holdnow": { const k = hold && hold.i; cancelHold(); if (k !== null && k !== undefined) ask(k); break; }
+        case "holdcancel": cancelHold(); break;
         case "resetq": resetQuestion(S.play.sel); break;
         case "resetcur": resetQuestion(resetTarget()); break;
         case "unsel": S.play.sel = null; draw(); break;

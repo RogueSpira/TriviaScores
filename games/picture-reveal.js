@@ -182,10 +182,33 @@
     api.toast("Result undone (a prize already pulled stays; use Put back if needed)");
   }
   function next(){
+    const from = S.play.cur, i = nextIndex(from);
     Object.assign(S.play, { cur: -1, stage: "idle", step: 0, team: null, locked: [], pts: 0, result: null });
+    if (i >= 0) { persist(); return startWhenClear(i); }
     const bz = api.buzz(); if (bz) bz.idle();
-    persist(); tv(); draw();
+    persist(); tv(); draw(); api.toast("That was the last picture");
   }
+  // Starting while a prize animation is on the TV waits until it's off the screen (or Start now).
+  let hold = null;   // { i, at }
+  function startWhenClear(i){
+    const left = api.prizeLeft ? api.prizeLeft() : 0;
+    if (left < 400) { hold = null; return ask(i); }
+    hold = { i, at: Date.now() + left };
+    clearTimeout(hold.t); hold.t = setTimeout(() => { if (hold && hold.i === i) { hold = null; ask(i); } }, left);
+    clearInterval(holdTick); holdTick = setInterval(() => { if (!hold) return clearInterval(holdTick); const c = el && el.querySelector("[data-hold-left]"); if (c) c.textContent = Math.max(0, Math.ceil((hold.at - Date.now()) / 1000)) + "s"; }, 250);
+    draw();
+  }
+  let holdTick = null;
+  function cancelHold(){ if (hold) { clearTimeout(hold.t); hold = null; draw(); } }
+  const holdPanel = () => hold ? `<div class="hold-note">&#127873; <b>Picture ${hold.i + 1}</b> starts when the prize is off the TV &mdash; <span data-hold-left>${Math.max(0, Math.ceil((hold.at - Date.now()) / 1000))}s</span></div>
+        <div class="sg-row"><button class="mbtn primary" data-act="holdnow">Start now</button><button class="linkbtn" data-act="holdcancel">cancel</button></div>` : "";
+  // Next: straight on to the next unplayed question (in order, after this one)
+  function nextIndex(from){
+    const n = S.pics.length;
+    for (let k = 1; k <= n; k++) { const i = (from + k + n) % n; if (ready(i) && !S.play.used.includes(i) && i !== from) return i; }
+    return -1;
+  }
+
   function markPlayed(){
     if (!S.set.id) return;
     const key = "kavaPRPlayed:" + S.set.id, day = new Date().toDateString();
@@ -274,6 +297,7 @@
     if (p.stage === "idle" && p.sel !== null && p.used.includes(p.sel) && S.pics[p.sel]) panel = `<div class="pr-ans">${esc(S.pics[p.sel].answer)}</div>
         <div class="sg-note">Picture ${p.sel + 1} has been played.</div>
         <div class="sg-row"><button class="mbtn primary" data-act="replay">Play it again</button><button class="mbtn" data-act="resetq" title="Marks it unplayed (scores don't change)">Reset this picture</button><button class="linkbtn" data-act="unsel">cancel</button></div>`;
+    else if (p.stage === "idle" && hold) panel = holdPanel();
     else if (p.stage === "idle") panel = `<div class="sg-note">${readyCount() ? "Click a picture to put it on the TV. The reveal starts by itself and the buzzers open." : "No finished pictures in this set. Make them in <b>Build &rarr; Picture Reveal</b>."}</div>
         <div class="sg-row"><button class="mbtn" data-act="tvidle">Picture Reveal title on the TV</button></div>`;
     else {
@@ -302,7 +326,7 @@
         act = `<div class="sg-step"><span class="sg-sn">&#10003;</span><div>
           ${r.right ? `<div class="sg-res win">Right! ${esc(r.name)}: ${num(r.before)} + ${num(r.pts)} = <b>${num(r.after)}</b></div>` : `Answer shown on the TV. No points.`}
           ${r.prize ? `<div class="sg-note">&#127873; Prize pulled: <b>${esc(r.prize)}</b> (on the TV next)</div>` : ""}
-          <div class="sg-row"><button class="mbtn primary" data-act="next">Next picture &rarr;</button>${r.right ? `<button class="mbtn" data-act="undo" title="Takes the points back off">Undo result</button>` : ""}</div></div></div>`;
+          <div class="sg-row"><button class="mbtn primary" data-act="next">${nextIndex(p.cur) >= 0 ? "Next picture &rarr;" : "Done &mdash; back to the pictures"}</button>${r.right ? `<button class="mbtn" data-act="undo" title="Takes the points back off">Undo result</button>` : ""}</div></div></div>`;
       }
       panel = head + act;
     }
@@ -369,7 +393,7 @@
       const d = b.dataset, i = d.i !== undefined ? +d.i : null;
       if (d.ask !== undefined) {
         const k = +d.ask;
-        if (S.play.stage === "idle" && S.play.used.includes(k)) { S.play.sel = k; draw(); } else if (S.play.stage === "idle") ask(k);
+        if (S.play.stage === "idle" && S.play.used.includes(k)) { S.play.sel = k; draw(); } else if (S.play.stage === "idle") startWhenClear(k);
       }
       else if (d.team) buzzed(d.team);
       else if (d.pickfile !== undefined) { fileFor = +d.pickfile; el.querySelector("[data-file]").click(); }
@@ -385,7 +409,9 @@
         case "wrong": wrong(); break;
         case "undo": undo(); break;
         case "next": next(); break;
-        case "replay": { const k = S.play.sel; S.play.sel = null; ask(k); break; }
+        case "replay": { const k = S.play.sel; S.play.sel = null; startWhenClear(k); break; }
+        case "holdnow": { const k = hold && hold.i; cancelHold(); if (k !== null && k !== undefined) ask(k); break; }
+        case "holdcancel": cancelHold(); break;
         case "resetq": resetPicture(S.play.sel); break;
         case "resetcur": resetPicture(resetTarget()); break;
         case "unsel": S.play.sel = null; draw(); break;

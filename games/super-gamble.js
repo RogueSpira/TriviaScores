@@ -153,11 +153,34 @@
     persist(); tv(); draw();
   }
   function next(){
+    const from = S.play.cur, i = nextIndex(from);
     Object.assign(S.play, { cur: -1, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
-    const bz = api.buzz(); if (bz) bz.idle();
     clearPhoneBet();
-    persist(); tv(); draw();
+    if (i >= 0) { persist(); return startWhenClear(i); }
+    const bz = api.buzz(); if (bz) bz.idle();
+    persist(); tv(); draw(); api.toast("That was the last question");
   }
+  // Starting while a prize animation is on the TV waits until it's off the screen (or Start now).
+  let hold = null;   // { i, at }
+  function startWhenClear(i){
+    const left = api.prizeLeft ? api.prizeLeft() : 0;
+    if (left < 400) { hold = null; return ask(i); }
+    hold = { i, at: Date.now() + left };
+    clearTimeout(hold.t); hold.t = setTimeout(() => { if (hold && hold.i === i) { hold = null; ask(i); } }, left);
+    clearInterval(holdTick); holdTick = setInterval(() => { if (!hold) return clearInterval(holdTick); const c = el && el.querySelector("[data-hold-left]"); if (c) c.textContent = Math.max(0, Math.ceil((hold.at - Date.now()) / 1000)) + "s"; }, 250);
+    draw();
+  }
+  let holdTick = null;
+  function cancelHold(){ if (hold) { clearTimeout(hold.t); hold = null; draw(); } }
+  const holdPanel = () => hold ? `<div class="hold-note">&#127873; <b>Question ${hold.i + 1}</b> starts when the prize is off the TV &mdash; <span data-hold-left>${Math.max(0, Math.ceil((hold.at - Date.now()) / 1000))}s</span></div>
+        <div class="sg-row"><button class="mbtn primary" data-act="holdnow">Start now</button><button class="linkbtn" data-act="holdcancel">cancel</button></div>` : "";
+  // Next: straight on to the next unplayed question (in order, after this one)
+  function nextIndex(from){
+    const n = S.qs.length;
+    for (let k = 1; k <= n; k++) { const i = (from + k + n) % n; if (ready(i) && !S.play.used.includes(i) && i !== from) return i; }
+    return -1;
+  }
+
   // "Last played": the first question asked on a given day marks the set as played (like boards and song sets)
   function markPlayed(){
     if (!S.set.id) return;
@@ -211,6 +234,7 @@
     if (p.stage === "idle" && p.sel !== null && p.used.includes(p.sel) && S.qs[p.sel]) panel = `<div class="sg-q">${esc(S.qs[p.sel].q)}</div>
         <div class="sg-note">Question ${p.sel + 1} has been played.</div>
         <div class="sg-row"><button class="mbtn primary" data-act="replay">Play it again</button><button class="mbtn" data-act="resetq" title="Marks it unplayed (scores don't change)">Reset this question</button><button class="linkbtn" data-act="unsel">cancel</button></div>`;
+    else if (p.stage === "idle" && hold) panel = holdPanel();
     else if (p.stage === "idle") panel = `<div class="sg-note">${S.qs.some((q, i) => ready(i)) ? "Click a question number to put it on the TV. The buzzers open by themselves." : "No finished questions in this set. Make them in <b>Build &rarr; Super Gamble</b>."}</div>
         <div class="sg-row"><button class="mbtn" data-act="tvidle">Super Gamble title on the TV</button></div>`;
     else {
@@ -245,7 +269,7 @@
           ${r.right === null || !t ? `Answer shown on the TV. No points.`
             : `<div class="sg-res ${r.right ? "win" : "lose"}">${r.right ? "Right!" : "Wrong."} ${esc(t.name)}: ${num(r.before)} ${r.delta >= 0 ? "+" : "&minus;"} ${num(Math.abs(r.delta))} = <b>${num(r.after)}</b></div>`}
           ${r.prize ? `<div class="sg-note">&#127873; Prize pulled: <b>${esc(r.prize)}</b> (on the TV next)</div>` : ""}
-          <div class="sg-row"><button class="mbtn primary" data-act="next">Next question &rarr;</button>${t && r.right !== null ? `<button class="mbtn" data-act="undo" title="Takes the points back off and lets you click the answer again">Undo result</button>` : ""}</div></div></div>`;
+          <div class="sg-row"><button class="mbtn primary" data-act="next">${nextIndex(p.cur) >= 0 ? "Next question &rarr;" : "Done &mdash; back to the questions"}</button>${t && r.right !== null ? `<button class="mbtn" data-act="undo" title="Takes the points back off and lets you click the answer again">Undo result</button>` : ""}</div></div></div>`;
       }
     }
     el.innerHTML = `<div class="sg">
@@ -286,7 +310,7 @@
       if (d.ask !== undefined) {
         const i = +d.ask;
         // a played question: offer to play it again or reset it (like a used Jeopardy question)
-        if (S.play.stage === "idle" && S.play.used.includes(i)) { S.play.sel = i; draw(); } else ask(i);
+        if (S.play.stage === "idle" && S.play.used.includes(i)) { S.play.sel = i; draw(); } else if (S.play.stage === "idle") startWhenClear(i); else ask(i);
       }
       else if (d.team) setTeam(d.team);
       else if (d.wq) { const t = team(); if (t) setWager(Number(d.wq) === 1 ? maxBet(t) : Math.round(maxBet(t) * Number(d.wq) / 50) * 50); draw(); }
@@ -301,7 +325,9 @@
         case "changeteam": Object.assign(S.play, { stage: "question", team: null, phoneBet: null }); clearPhoneBet(); persist(); tv(); draw(); break;
         case "rewager": { S.play.stage = "wager"; S.play.phoneBet = null; const bz = api.buzz(), t = team(); if (bz && t && bz.isFb(t.id)) bz.wagerAsk(t.id, maxBet(t)); persist(); tv(); draw(); break; }
         case "next": next(); break;
-        case "replay": { const i = S.play.sel; S.play.sel = null; ask(i); break; }
+        case "replay": { const i = S.play.sel; S.play.sel = null; startWhenClear(i); break; }
+        case "holdnow": { const k = hold && hold.i; cancelHold(); if (k !== null && k !== undefined) ask(k); break; }
+        case "holdcancel": cancelHold(); break;
         case "resetq": resetQuestion(S.play.sel); break;
         case "resetcur": resetQuestion(resetTarget()); break;
         case "unsel": S.play.sel = null; draw(); break;

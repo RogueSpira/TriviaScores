@@ -414,6 +414,7 @@
       buzz: () => (window.Buzz && Buzz.isOn()) ? Buzz : null,  // the phone buzzers (null when not connected)
       onBuzz: fn => { buzzFns.set(g.id, fn); },                // called whenever buzzes / buzzer state change (one per game)
       // a gachapon pull for a team; answer = { text } (with cat / value) turns it into a prize-question pull showing that answer
+      prizeLeft: () => (window.Gacha && Gacha.busyLeft) ? Gacha.busyLeft() : 0,   // ms until a prize animation is off the TV
       gacha: (team, answer, cat, value) => window.Gacha ? Gacha.pull(team, answer ? "game" : "bonus", answer ? { answer, cat, value } : undefined) : null
     };
   }
@@ -496,6 +497,7 @@
   .np-blurb { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
   .np-pick { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
   .np-pick select { text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .hold-note { font-size:15px; color:var(--ink); margin-bottom:10px; } .hold-note [data-hold-left] { font-weight:800; color:var(--accent); }
   .tv-follow { display:flex; align-items:center; gap:12px; margin:8px 0 0; padding:8px 12px; border:1px dashed var(--accent); border-radius:10px;
     background:var(--accent-soft); color:var(--ink); font-size:13.5px; }
   .tv-follow[hidden] { display:none; }

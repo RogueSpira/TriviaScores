@@ -592,3 +592,12 @@ A number question; every team types a guess on their phone. The closer, the more
 - **Phones stuck on the Closest Wins screen** after moving to another game (without pressing Next question): any
   game that opens the buzzers now clears a leftover Closest Wins question first (`dropAsk` in buzz-host.js), and the
   phones show the buzzer whenever the buzzers are open, even if an old guess screen is still around.
+
+## Next question + prize timing (Dec 5)
+- **Next question / Next picture goes straight to the next one** (the next unplayed, in order) in Super Gamble,
+  Picture Reveal and Closest Wins — on the TV and started, no picking it first. After the last one the button reads
+  **Done — back to the questions**.
+- **Nothing starts under a prize animation.** The laptop knows when a prize pull is on the TV (~19.5 s; 10 s for
+  "show again"). Starting a question then — Next or clicking one — shows "Question 4 starts when the prize is off the
+  TV — 12s" with **Start now** / cancel, and starts it by itself when the TV is clear (Closest Wins also waits for an
+  exact-guess prize that's about to be pulled). `api.prizeLeft()` / `Gacha.busyLeft()` give the time left.

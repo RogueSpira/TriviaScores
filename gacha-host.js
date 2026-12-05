@@ -133,6 +133,7 @@
     if (r.status === 409) { take(r.d); say("No prizes left — add some in Build → Prizes"); return null; }
     if (!r.ok) { say("Couldn't pull a prize"); return null; }
     take(r.d);
+    G.busyUntil = Date.now() + 21000;   // the TV's prize animation runs ~19.5 s
     if (opts && opts.preview) { say(r.d.empty ? "Test pull on the TV (the list is empty)" : "Test pull on the TV — nothing used up"); return r.d.pull; }
     G.latest = r.d.pull;
     if (opts && opts.paid && !r.d.empty) spend(team, opts.paid);
@@ -142,7 +143,7 @@
     return r.d.pull;
   }
   async function show(id){
-    try { const r = await call("gacha_show", { id }); if (!r.ok) say("A newer prize pull is on the TV"); else say("Prize screen back on the TV"); return r.ok; }
+    try { const r = await call("gacha_show", { id }); if (!r.ok) say("A newer prize pull is on the TV"); else { G.busyUntil = Date.now() + 11500; say("Prize screen back on the TV"); } return r.ok; }
     catch(e) { say("Couldn't reach the server"); return false; }
   }
   async function putBack(id){
@@ -402,7 +403,7 @@
   }
 
   // what the rest of the page uses (scores-host.html: Jeopardy prize questions, team rows, setView, phone remote)
-  window.Gacha = { pull, show, freePull, buyPull, paintTeams, pullForCell, forgetCells, openPicker, remoteView, remoteRun,
+  window.Gacha = { busyLeft: () => Math.max(0, (G.busyUntil || 0) - Date.now()), pull, show, freePull, buyPull, paintTeams, pullForCell, forgetCells, openPicker, remoteView, remoteRun,
     opened(){ refresh(); renderStage(); },
     test(){ return pull({ name: "Test team", color: "#F36F03" }, "bonus", { preview: true }); } };
 
