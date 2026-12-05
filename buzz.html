@@ -86,6 +86,7 @@
   .guess .big { width:100%; }
   .guess .note { font:600 15px var(--round); min-height:1.2em; }
   .guess .note.err { color:#c0392b; }
+  .guess .ver { font:600 11px var(--round); color:#9a8a78; letter-spacing:.5px; }
   .guess .sentval { font-family:var(--groovy); font-size:56px; line-height:1; color:var(--leaf); -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:4px 4px 0 var(--lime); }
 </style>
 </head>
@@ -134,6 +135,7 @@
         </div>
         <div class="sentval" id="askSent" hidden></div>
         <div class="note" id="askNote"></div>
+        <div class="ver" id="askVer">guess screen v3 (Dec 5)</div>
       </div>
       <div class="msg" id="msg"></div>
     </section>
@@ -281,18 +283,24 @@ $("askSend").addEventListener("click", async () => {
   const n = parseNum($("askIn").value);
   if (n === null) { $("askNote").textContent = "Type a number first."; $("askIn").focus(); return; }
   askSending = true; askErr = ""; renderAsk();
-  const send = () => fb.set(`game/answers/${myTeam}`, { round: ask.round, value: n, at: fb.ts() });
+  // a send that hangs (no connection to the buzzer service) gives up after 8 seconds and says so
+  const send = () => Promise.race([
+    fb.set(`game/answers/${myTeam}`, { round: ask.round, value: n, at: fb.ts() }),
+    new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), 8000))
+  ]);
   try {
     // a dropped connection gets one more try; a refusal from the server doesn't
-    try { await send(); } catch (e1) { if (/permission/i.test(String(e1 && (e1.code || e1.message)))) throw e1; await new Promise(r => setTimeout(r, 700)); await send(); }
+    try { await send(); } catch (e1) { if (/permission|timeout/i.test(String(e1 && (e1.code || e1.message)))) throw e1; await new Promise(r => setTimeout(r, 700)); await send(); }
     try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
     $("askIn").blur();
   } catch (err) {
     // keep what they typed and say why, so it can be sent again (or the host can type it in)
     const code = String((err && (err.code || err.message)) || err);
-    askErr = /permission/i.test(code)
+    askErr = (/permission/i.test(code)
       ? (ask && ask.status !== "ask" ? "Too late — guesses are locked. Tell the host your number." : "The buzzer didn't accept it. Tell the host your number (host: check the Firebase rules are published).")
-      : "Couldn't send it — check your Wi-Fi or data and try again.";
+      : /timeout/i.test(code) ? "It isn't going through — this phone can't reach the buzzer service. Check Wi-Fi/data, or tell the host your number."
+      : "Couldn't send it — check your Wi-Fi or data and try again.") + " [" + code.slice(0, 40) + "]";
+    console.warn("guess send failed", err);
   }
   askSending = false; renderAsk();
 });

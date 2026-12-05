@@ -28,8 +28,11 @@
     if (u === "%") return body + "%";
     return body + " " + u;
   }
-  // how far off is "too far": the question's range, or half the answer when it's left blank
-  const rangeOf = q => { const r = parseNum(q.range); if (r && r > 0) return r; const a = Math.abs(parseNum(q.answer) || 0); return Math.max(1, a * 0.5); };
+  // how far off is "too far": the question's range; when it's left blank, ±20 for a year, otherwise a quarter of the answer
+  const YEAR_RANGE = 20;
+  const autoRange = (answer, year) => year ? YEAR_RANGE : Math.max(1, Math.abs(Number(answer) || 0) * 0.25);
+  const autoWord = year => year ? "±20 years" : "a quarter of the answer";
+  const rangeOf = q => { const r = parseNum(q.range); if (r && r > 0) return r; return autoRange(parseNum(q.answer), q.year); };
   // points for a guess: full points when exact, dropping to 0 at the range, in steps of 100
   function pointsFor(dist, R, max){
     if (dist < 1e-9) return max;
@@ -244,7 +247,7 @@
     else {
       const ans = parseNum(x.answer), R = rangeOf(x);
       const head = `<div class="cw-q">${esc(x.q)}</div>
-        <div class="cw-ans">Answer: <b>${esc(fmt(ans))}</b> <span>&middot; scores within &plusmn;${esc(fmt(R))}${x.range ? "" : " (half the answer)"}</span></div>`;
+        <div class="cw-ans">Answer: <b>${esc(fmt(ans))}</b> <span>&middot; scores within &plusmn;${esc(fmt(R))}${x.range ? "" : " (auto: " + (x.year ? "a year" : "a quarter of the answer") + ")"}</span></div>`;
       if (p.stage === "asking" || p.stage === "locked") {
         const ts = teamsNow(), inCount = ts.filter(t => p.guesses[t.id]).length;
         const rows = ts.map(t => {
@@ -283,7 +286,7 @@
   function drawBuild(){
     if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     const card = (x, i) => {
-      const a = parseNum(x.answer), autoR = a !== null ? Math.max(1, Math.abs(a) * 0.5) : null;
+      const a = parseNum(x.answer), autoR = a !== null || x.year ? autoRange(a, x.year) : null;
       return `<div class="cw-edit" data-i="${i}">
       <div class="sg-eh"><b>${i + 1}</b>${ready(i) ? "" : `<span class="sg-warn">not finished</span>`}<span class="sg-sp"></span>
         <button class="mbtn" data-move="-1" data-i="${i}" ${i ? "" : "disabled"} title="Move up">&uarr;</button><button class="mbtn" data-move="1" data-i="${i}" ${i < S.qs.length - 1 ? "" : "disabled"} title="Move down">&darr;</button>
@@ -293,7 +296,7 @@
         <label>Answer <input class="edit-in" data-f="answer" data-i="${i}" inputmode="decimal" value="${esc(x.answer)}" placeholder="e.g. 1665"></label>
         <label>Shown as <input class="edit-in" data-f="unit" data-i="${i}" value="${esc(x.unit)}" placeholder="e.g. feet, $, %" maxlength="20"></label>
         <label class="cw-chk"><input type="checkbox" data-f="year" data-i="${i}" ${x.year ? "checked" : ""}> A year (no commas)</label>
-        <label>Scores within &plusmn; <input class="edit-in" data-f="range" data-i="${i}" inputmode="decimal" value="${esc(x.range)}" placeholder="${autoR !== null ? "auto: " + esc(fmtVal(autoR, x.unit, x.year)) : "auto: half the answer"}"></label>
+        <label>Scores within &plusmn; <input class="edit-in" data-f="range" data-i="${i}" inputmode="decimal" value="${esc(x.range)}" placeholder="${autoR !== null ? "auto: " + esc(fmtVal(autoR, x.unit, x.year)) : "auto: " + autoWord(x.year)}"></label>
       </div>
       <label class="cw-fact">Fun fact with the answer (optional) <input class="edit-in" data-f="fact" data-i="${i}" value="${esc(x.fact)}" maxlength="200" placeholder="e.g. There are 1,665 steps, but visitors can only climb to the second floor."></label>
       ${a !== null ? `<div class="cw-show">On the TV: <b>${esc(fmtVal(a, x.unit, x.year))}</b></div>` : x.answer.trim() ? `<div class="cw-bad sg-warn">The answer has to be a number</div>` : ""}
@@ -304,7 +307,7 @@
         <label>Exact guess scores <input class="edit-in" type="number" data-s="max" min="100" step="100" value="${S.st.max}"> points</label>
         <label><input class="edit-in" type="number" data-s="secs" min="5" max="180" value="${S.st.secs}"> seconds to answer</label>
       </div>
-      <div class="sg-note tool-hint">Points go by how close a guess is: full points for exact, less the farther off, and nothing once a guess is off by the question's range (half the answer unless you set it &mdash; set it for years, e.g. &plusmn;20). The closest team always gets at least 100. An exact guess also pulls a prize. About 8&ndash;10 questions makes a round.</div></div>
+      <div class="sg-note tool-hint">Points go by how close a guess is: full points for exact, less the farther off, and nothing once a guess is off by the question's range. Left blank, the range is &plusmn;20 for a year and a quarter of the answer for everything else. The closest team always gets at least 100. An exact guess also pulls a prize. About 8&ndash;10 questions makes a round.</div></div>
       ${S.qs.map(card).join("")}
       <div class="sg-row"><button class="mbtn primary" data-act="addq">+ Add a question</button></div>
     </div>`;
@@ -312,8 +315,8 @@
   // one edit card's live bits (no full redraw, so the next box you click keeps your typing)
   function refreshCard(i){
     const c = el.querySelector(`.cw-edit[data-i="${i}"]`), x = S.qs[i]; if (!c || !x) return;
-    const a = parseNum(x.answer), autoR = a !== null ? Math.max(1, Math.abs(a) * 0.5) : null;
-    const rg = c.querySelector('[data-f="range"]'); if (rg) rg.placeholder = autoR !== null ? "auto: " + fmtVal(autoR, x.unit, x.year) : "auto: half the answer";
+    const a = parseNum(x.answer), autoR = a !== null || x.year ? autoRange(a, x.year) : null;
+    const rg = c.querySelector('[data-f="range"]'); if (rg) rg.placeholder = autoR !== null ? "auto: " + fmtVal(autoR, x.unit, x.year) : "auto: " + autoWord(x.year);
     let sh = c.querySelector(".cw-show, .cw-bad");
     const html = a !== null ? `On the TV: <b>${esc(fmtVal(a, x.unit, x.year))}</b>` : x.answer.trim() ? "The answer has to be a number" : "";
     if (!sh) { sh = document.createElement("div"); c.appendChild(sh); }

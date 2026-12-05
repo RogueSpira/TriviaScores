@@ -557,7 +557,7 @@ A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it'
 A number question; every team types a guess on their phone. The closer, the more points.
 - **Build → Closest Wins**: a saved set of questions (same set bar as the other games). Per question: the question,
   the answer (a number), **Shown as** (feet, steps, $, % …), **A year** (no commas), **Scores within ±** (how far off
-  still scores; blank = half the answer — set it for years, e.g. ±20) and an optional fun fact for the reveal.
+  still scores; blank = ±20 for a year, a quarter of the answer otherwise) and an optional fun fact for the reveal.
   Set settings: points for an exact guess (default 1,000) and seconds to answer (default 30).
 - **Host**: click a question → it goes on the TV with a countdown and every phone shows a number box. Guesses fill
   in on the laptop as they arrive (📱); type one in for a team without a phone (✎ — it wins over their phone).
@@ -586,3 +586,6 @@ A number question; every team types a guess on their phone. The closer, the more
   Wins title screens and the "Type your guess on your phone!" line are gone; the host explains it.
 - **"Not on the TV" banner (Host)**: when the tool open on the laptop isn't what the TV is showing, a bar under the
   tool bar says what the TV is showing, with a **Put … on the TV** button. It disappears once the TV matches.
+- **Closest Wins automatic range** (when "Scores within ±" is blank): ±20 for a question marked **A year**, and a
+  quarter of the answer for everything else (was half the answer for both — a year like 1991 let guesses ~1,000
+  years off score).
