@@ -7,7 +7,7 @@
 // example), then add "<game-id>" to INSTALLED. See "Adding a new game" in README.md for everything a game can plug into.
 (function () {
   // ↓↓↓ games in this folder to load (file name without .js) ↓↓↓
-  const INSTALLED = ["super-gamble"];
+  const INSTALLED = ["super-gamble", "picture-reveal"];
 
   const games = [];
   const listeners = [];

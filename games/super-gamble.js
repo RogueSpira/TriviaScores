@@ -444,7 +444,7 @@
         .sgtv-math { display:flex; align-items:baseline; gap:1.6vw; font-family:var(--groovy); font-size:8vh; line-height:1; -webkit-text-stroke:.4vh var(--ink); paint-order:stroke fill; }
         .sgtv-math .a { color:var(--orange); text-shadow:.8vh .8vh 0 var(--sun); opacity:0; animation: sgin .5s .5s forwards; }
         .sgtv-math .b { opacity:0; animation: sgin .5s 1s forwards; }
-        .sgtv-math.win .b { color:var(--good); } .sgtv-math.lose .b { color:#e5241b; }
+        .sgtv-math.win .b { color:var(--neon); } .sgtv-math.lose .b { color:#e5241b; }
         .sgtv-math .c { color:var(--orange); text-shadow:.8vh .8vh 0 var(--sun); opacity:0; animation: sgin .55s 1.6s cubic-bezier(.2,1.6,.4,1) forwards; }`
     },
 

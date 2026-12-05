@@ -21,6 +21,7 @@ trivia-scores/
 ├── games/registry.js              ← the list of games a night can use (add new games here)
 ├── games/night-host.js            ← night planner + Host mode following tonight's plan + the toolkit games use
 ├── games/super-gamble.js          ← Super Gamble
+├── games/picture-reveal.js        ← Picture Reveal
 ├── firebase-rules.json            ← paste into Firebase → Realtime Database → Rules (after editing the PIN)
 ├── assets/                        ← Mandarin logo, background pattern, Manny
 ├── netlify.toml
@@ -522,3 +523,18 @@ category tabs are gone.
 
 **Music.** Empty rows read "Song 3: no link yet" (or "answers not written yet") instead of dashes; the legend and
 "Press ▶" lines are behind **?**.
+
+## 🖼️ Picture Reveal — games/picture-reveal.js (Dec 4)
+A picture uncovers bit by bit on the TV; the earlier a team buzzes, the more it's worth.
+- **Build → Picture Reveal**: a saved set of pictures (same set bar as the other games). Per picture: drop / paste /
+  choose a file (or a picture link), the answer, how it uncovers — **Tiles flip away**, **Blur clears** or **Zooms out**
+  (click the picture to pick where the close-up starts) — and 🎁 Prize picture. Drop several pictures on
+  "Add a picture" to add them all at once. Set settings: start points, end points, number of steps, seconds per step
+  (default 1,000 → 100 over 8 steps, 3 seconds each).
+- **Host**: click a picture → it goes on the TV almost hidden, the buzzers open and it uncovers a step every few
+  seconds, points dropping each step. The first buzz pauses it at the points showing. **Right** gives the points
+  (🎁 pictures also pull a prize); **Wrong** locks that team out of this picture and the reveal carries on. Also:
+  Pause / Resume, Next step now, Nobody → show answer, Undo result, Reset this picture / Reset board.
+  Without phone buzzers, click the team that calls out first.
+- Pick it for a round in the night planner like any game ("10 pictures ready" under its picker).
+- The TV page now uses the right green for "+points" in Super Gamble and Picture Reveal (it was showing white).
