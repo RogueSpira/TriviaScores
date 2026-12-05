@@ -56,39 +56,53 @@
   const viewOf = g => g.builtin ? g.view : "g-" + g.id;
   const gameOfView = v => G().list().find(g => viewOf(g) === v) || null;
   const mode = () => document.body.classList.contains("build-mode") ? "build" : "host";
-  // Host: tonight's games in night order (numbered), Gamble after Round 2, then the Wheel
+  // Host: tonight's steps in order (numbered) — Round 1, Round 2, Midpoint gamble, Round 3, Final gamble — then the Wheel.
+  // Both gamble steps open the Gamble tool (the gamble board is the same; the final gamble uses the 2 categories left).
   function hostTabs(){
-    const r = rounds(), out = [];
+    const r = rounds(), out = [{ cap: "Tonight's rounds" }];
     r.forEach((id, i) => {
-      if (id) out.push({ view: viewOf(G().get(id)), g: G().get(id), badge: String(i + 1) });
-      if (i === 1) out.push({ view: "gamble", g: G().get("gamble"), badge: "G" });
+      if (id) out.push({ view: viewOf(G().get(id)), g: G().get(id), badge: String(i + 1), sub: subFor(id) });
+      if (i === 1) out.push({ view: "gamble", g: G().get("gamble"), badge: "G", step: "mid", label: "Midpoint gamble", sub: subFor("gamble") });
     });
-    out.push({ view: "wheel", label: "Wheel" });
+    out.push({ view: "gamble", g: G().get("gamble"), badge: "G", step: "final", label: "Final gamble", sub: "the 2 categories left" });
+    out.push({ cap: "Tools" }, { view: "wheel", label: "Wheel", icon: "\u{1F3A1}" });
     return out;
   }
-  // Build: the planner, every game, then the prize list
+  // Build: plan nights, then each game's saved sets (the library), then the prize list
   function buildTabs(){
     const gs = G().list();
     const order = ["jeopardy", "gamble", "music", "feud"];
     const sorted = gs.filter(g => g.builtin).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).concat(gs.filter(g => !g.builtin && !g.example), gs.filter(g => g.example));
-    return [{ view: "night", label: "\u{1F4C5} Night" }].concat(sorted.map(g => ({ view: viewOf(g), g })), [{ view: "prizes", label: "\u{1F381} Prizes" }]);
+    return [{ cap: "Plan" }, { view: "night", label: "Nights", icon: "\u{1F4C5}" }, { cap: "Library" }]
+      .concat(sorted.map(g => ({ view: viewOf(g), g, icon: g.icon, sub: libSub(g) })), [{ cap: "Prizes" }, { view: "prizes", label: "Prize inventory", icon: "\u{1F381}" }]);
   }
-  const hostViews = () => hostTabs().map(t => t.view);
+  // what each step / library entry is set to (shown small under its name)
+  const curName = id => { const L = builtinLib(id); const c = L && L.current(id); return c ? c.name : ""; };
+  function subFor(id){
+    const g = G().get(id); if (!g || !g.library) return "";
+    return curName(id) || (g.builtin ? "nothing loaded" : "");
+  }
+  const libSub = g => ({ jeopardy: "boards", gamble: "gamble sets", music: "song sets", feud: "surveys & boards" })[g.id] || (g.libraryNoun ? g.libraryNoun + "s" : "");
+  const hostViews = () => hostTabs().filter(t => t.view).map(t => t.view);
+  let gambleStep = "mid";   // which gamble step is lit in the rail
   function renderTabs(){
     const vs = $("viewSwitch"); if (!vs) return;
-    const cur = (vs.querySelector("button.on") || {}).dataset ? (vs.querySelector("button.on") || {}).dataset.view : null;
     const tabs = mode() === "build" ? buildTabs() : hostTabs();
     const html = tabs.map(t => {
-      const label = t.label || ((t.g.builtin ? "" : (t.g.icon || "") + " ") + t.g.name);
-      const title = t.g ? (t.badge ? (t.badge === "G" ? "Gamble — after Round 2 and again after Round 3" : "Round " + t.badge + ": " + t.g.name) : t.g.blurb || t.g.name) : "";
-      return `<button data-view="${t.view}" title="${esc(title)}">${t.badge ? `<span class="rb">${t.badge}</span>` : ""}${esc(label)}</button>`;
+      if (t.cap) return `<div class="rail-cap">${esc(t.cap)}</div>`;
+      const label = t.label || t.g.name;
+      const title = t.g ? (t.badge ? (t.badge === "G" ? (t.step === "final" ? "Final gamble — after Round 3" : "Midpoint gamble — after Round 2") : "Round " + t.badge + ": " + t.g.name) : t.g.blurb || t.g.name) : label;
+      const lead = t.badge ? `<span class="rb ${t.badge === "G" ? "g" : ""}">${t.badge}</span>` : t.icon ? `<span class="rb">${t.icon}</span>` : "";
+      return `<button data-view="${t.view}"${t.step ? ` data-step="${t.step}"` : ""} title="${esc(title)}">${lead}<span class="rtxt">${esc(label)}${t.sub ? `<span class="rsub">${esc(t.sub)}</span>` : ""}</span></button>`;
     }).join("");
-    if (vs.dataset.sig === html) return;
-    vs.dataset.sig = html; vs.innerHTML = html;
-    const on = cur && vs.querySelector(`[data-view="${cur}"]`) ? cur : null;
-    vs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === (on || N.view)));
+    if (vs.dataset.sig !== html) { vs.dataset.sig = html; vs.innerHTML = html; }
+    lightRail();
   }
-  // the On TV strip: Host shows tonight's groups in night order; Build shows them all
+  function lightRail(){
+    const vs = $("viewSwitch"); if (!vs) return;
+    vs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === N.view && (!b.dataset.step || b.dataset.step === gambleStep)));
+  }
+  // the On TV strip: Host shows tonight's groups in night order; Build (Feud only) shows them all
   function renderTV(){
     const bar = $("tvBar"); if (!bar) return;
     G().modules().forEach(g => {
@@ -108,25 +122,22 @@
     }
     bar.querySelectorAll(".tvcol").forEach(c => { c.hidden = !order.includes(c); });
     order.forEach(c => bar.appendChild(c));
-    // round numbers on the captions (Host)
+    // Host: tonight's games show their round number (1, 2, G, 3) instead of a name, to keep the strip on one line
     bar.querySelectorAll(".tvcol[data-game]").forEach(c => {
       const cap = c.querySelector(".tvcap"), g = G().get(c.dataset.game); if (!cap || !g) return;
-      const i = rounds().indexOf(g.id);
-      cap.textContent = mode() === "host" && i >= 0 ? (i + 1) + " · " + g.name : g.name;
+      const i = rounds().indexOf(g.id), host = mode() === "host";
+      const txt = host && i >= 0 ? String(i + 1) : host && g.id === "gamble" ? "G" : g.name;
+      cap.textContent = txt; cap.classList.toggle("rnd", host && (i >= 0 || g.id === "gamble"));
+      cap.title = g.name;
     });
   }
-  function renderChip(){
-    let chip = $("nightChip");
-    if (!chip) {
-      chip = document.createElement("button"); chip.id = "nightChip"; chip.type = "button"; chip.className = "night-chip";
-      chip.title = "Tonight's games. Click to plan nights (Build → Night).";
-      chip.onclick = () => { if (typeof setHostMode === "function") setHostMode("build"); setView("night"); };
-      const nav = document.querySelector(".toolnav"); if (nav) nav.appendChild(chip);
-    }
-    const r = rounds(), names = r.map((id, i) => id ? (i + 1) + " " + G().get(id).name : null).filter(Boolean);
-    names.splice(Math.min(2, names.length), 0, "G");
-    chip.innerHTML = `<b>Tonight</b> ${esc(fmt(tonight()))}: ${esc(names.join(" · "))}${planned() ? "" : ` <i>(not planned)</i>`}`;
-    chip.hidden = mode() !== "host";
+  // the rail's header: tonight's date, and whether it's planned
+  function renderNight(){
+    const el = $("railNight"); if (!el) return;
+    if (mode() !== "host") { el.innerHTML = `<span class="rn-lbl">Build</span><span class="rn-warn">Make things ahead of time. Switch to Host to run the night.</span>`; return; }
+    el.innerHTML = `<span class="rn-lbl">Tonight</span><span class="rn-date">${esc(fmt(tonight()))}</span>
+      ${planned() ? "" : `<span class="rn-warn">Not planned: the default night</span>`}
+      <button class="rn-plan" type="button" data-plan>${planned() ? "Change the plan" : "Plan tonight"}</button>`;
   }
   // module games: a stage + tool bar each
   function ensureStages(){
@@ -138,7 +149,7 @@
       after.parentNode.insertBefore(st, after.nextSibling);
       const sub = document.createElement("div");
       sub.className = "sub"; sub.dataset.for = "g-" + g.id; sub.hidden = true;
-      sub.innerHTML = `<span class="sub-note"><b>${esc((g.icon || "") + " " + g.name)}</b>${g.blurb ? " — " + esc(g.blurb) : ""}</span>`;
+      sub.innerHTML = g.blurb ? `<span class="sub-note"><b>${esc((g.icon || "") + " " + g.name)}</b> — ${esc(g.blurb)}</span>` : "";
       $("subbar").appendChild(sub);
     });
     if (!document.querySelector('#subbar .sub[data-for="night"]')) {
@@ -148,7 +159,7 @@
       $("subbar").appendChild(sub);
     }
   }
-  function applyAll(){ ensureStages(); renderTabs(); renderTV(); renderChip(); if (N.view === "night") renderPlanner(); if (typeof updateTVLabel === "function") updateTVLabel(); }
+  function applyAll(){ ensureStages(); renderTabs(); renderTV(); renderNight(); if (N.view === "night") renderPlanner(); if (typeof updateTVLabel === "function") updateTVLabel(); }
 
   // Host mode: keep the open tool one of tonight's (called by host-help.js when the mode changes)
   function fixView(m){
@@ -159,6 +170,7 @@
   }
   function viewOpened(v){
     N.view = v;
+    lightRail(); renderTabs();
     if (v === "night") renderPlanner();
     if (v === "music" && window.MusicLib) MusicLib.render();
     const g = gameOfView(v);
@@ -190,6 +202,7 @@
       }
     } catch (e) { console.warn("night picks", e); }
     picking = false;
+    renderTabs();   // the rail's "what's loaded" lines
   }
 
   /* ---------- Build → Night: the planner ---------- */
@@ -215,7 +228,30 @@
     const opts = `<option value="">${list ? (list.length ? "Pick the " + noun + " (or later)…" : "No saved " + noun + "s yet") : "Loading…"}</option>` +
       (list || []).map(e => `<option value="${esc(e.id)}" ${e.id === cur ? "selected" : ""}>${esc(e.name)}${e.lastPlayed ? " · played " + new Date(e.lastPlayed).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}</option>`).join("") +
       (cur && list && !list.some(e => e.id === cur) ? `<option value="${esc(cur)}" selected>(deleted ${esc(noun)})</option>` : "");
-    return `<label class="np-pick">${esc(noun[0].toUpperCase() + noun.slice(1))} <select data-pick="${g.id}">${opts}</select></label>`;
+    const e = cur && list ? list.find(x => x.id === cur) : null, r = e ? readiness(g, e) : null;
+    return `<label class="np-pick">${esc(noun[0].toUpperCase() + noun.slice(1))} <select data-pick="${g.id}">${opts}</select></label>
+      <div class="np-ready">${r ? `<span class="np-r ${r.full ? "ok" : r.zero ? "no" : ""}">${r.full ? "&#10003; " : ""}${esc(r.text)}</span>` : cur ? "" : `<span class="np-r no">Nothing picked yet</span>`}
+        <span class="np-acts"><button class="mbtn" type="button" data-editset="${g.id}" ${e ? "" : "disabled"} title="Open this ${esc(noun)} in its editor">Edit</button>
+        <button class="mbtn" type="button" data-newset="${g.id}" title="Make a new ${esc(noun)} in its editor">+ New</button></span></div>`;
+  }
+  // how finished a saved set is (shown under its picker)
+  function readiness(g, e){
+    const n = Number(e.clues != null ? e.clues : e.count) || 0;
+    if (g.id === "jeopardy") return { text: `${n} of 25 clues written`, full: n >= 25, zero: !n };
+    if (g.id === "gamble") return { text: `${n} of 3 categories written`, full: n >= 3, zero: !n };
+    if (g.id === "music") return { text: `${n} song${n === 1 ? "" : "s"} with links`, full: false, zero: !n };
+    if (typeof g.readiness === "function") { try { return g.readiness(e); } catch (x) {} }
+    return { text: `${n} ready`, full: false, zero: !n };
+  }
+  // the planner's Edit / + New: jump to that game's editor (Build mode)
+  const viewFor = id => (id === "jeopardy" || id === "gamble" || id === "music") ? id : "g-" + id;
+  async function jumpToEditor(gid, id, makeNew){
+    const L = builtinLib(gid), v = viewFor(gid);
+    if (L && L.editTab) L.editTab(gid);
+    if (id && L) { const c = L.current(gid); if (!c || c.id !== id) { if (!(await L.load(gid, id))) return; } }
+    if (id && !L) { N.editReq = N.editReq || {}; N.editReq[gid] = id; }
+    setView(v);
+    if (makeNew) setTimeout(() => { const b = document.querySelector(`#subbar .sub:not([hidden]) [data-sb="new"]`); if (b) b.click(); }, 120);
   }
   function roundRow(date, i){
     const r = rounds(date), id = r[i], g = id ? G().get(id) : null;
@@ -277,6 +313,9 @@
   function plannerEvents(){
     const st = $("nightStage"); if (!st) return;
     st.addEventListener("click", e => {
+      const ed = e.target.closest("[data-editset]"), nw = e.target.closest("[data-newset]");
+      if (ed && !ed.disabled) { jumpToEditor(ed.dataset.editset, picks(N.sel)[ed.dataset.editset]); return; }
+      if (nw) { jumpToEditor(nw.dataset.newset, null, true); return; }
       const n = e.target.closest("[data-date]");
       if (n) { N.sel = n.dataset.date; renderPlanner(); return; }
       if (e.target.id === "npNewBtn") {
@@ -338,7 +377,17 @@
         del: id => call("glib_delete", { game: g.id, id }).then(fresh), rename: (id, name) => call("glib_rename", { game: g.id, id, name }).then(fresh),
         played: id => call("glib_played", { game: g.id, id }).then(fresh)
       },
+      // the shared set bar (set-bar.js) in this game's tool bar — same place and look as Jeopardy / Music
+      setBar(adapter){
+        const sub = document.querySelector(`#subbar .sub[data-for="g-${g.id}"]`); if (!sub || !window.SetBar) return { render(){} };
+        let host = sub.querySelector(".setbar");
+        if (!host) { host = document.createElement("div"); host.className = "setbar"; sub.insertBefore(host, sub.firstChild); }
+        if (!host._bar) host._bar = SetBar.mount(host, adapter);
+        return host._bar;
+      },
       pick: () => picks()[g.id] || null,                      // tonight's saved set for this game (from the planner)
+      // the planner's "Edit" asked to open this saved set in the editor (once)
+      takeEdit: () => { const w = N.editReq && N.editReq[g.id]; if (w) delete N.editReq[g.id]; return w || null; },
       buzz: () => (window.Buzz && Buzz.isOn()) ? Buzz : null,  // the phone buzzers (null when not connected)
       onBuzz: fn => { buzzFns.set(g.id, fn); },                // called whenever buzzes / buzzer state change (one per game)
       // a gachapon pull for a team; answer = { text } (with cat / value) turns it into a prize-question pull showing that answer
@@ -350,6 +399,7 @@
   const pageBuzz = window.onBuzzChange;
   window.onBuzzChange = function(){
     if (typeof pageBuzz === "function") pageBuzz();
+    paintBuzzPill();
     buzzFns.forEach((fn, id) => { if (N.view === "g-" + id) { try { fn(); } catch (e) {} } });
   };
   async function showGameOnTV(id){
@@ -379,20 +429,12 @@
 
   window.Night = window.NightPlan = {
     tonight, rounds, picks, planned, inTonight, hostViews, fixView, viewOpened, showGameOnTV, remoteView, remoteRun, api, resetGames,
-    viewOf, modeChanged(){ applyAll(); applyPicks(); if (window.MusicLib) MusicLib.render(); }, libsChanged(){ if (N.view === "night") renderPlanner(); }
+    viewOf, modeChanged(){ applyAll(); applyPicks(); if (window.MusicLib) MusicLib.render(); if (window.JLib && JLib.render) JLib.render(); }, libsChanged(){ if (N.view === "night") renderPlanner(); }
   };
 
   /* ---------- styles ---------- */
   const css = document.createElement("style");
   css.textContent = `
-  #viewSwitch .rb { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-right: 7px; padding: 0 4px; border-radius: 999px;
-    background: var(--panel-2); color: var(--muted); font-size: 11px; font-weight: 800; vertical-align: 1px; }
-  #viewSwitch button.on .rb { background: var(--here); color: var(--on-here); }
-  .night-chip { margin-left: auto; align-self: center; background: transparent; border: 1px dashed var(--line); color: var(--muted); border-radius: 999px; padding: 6px 12px;
-    font: 600 12px/1.2 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-  .night-chip b { color: var(--here); margin-right: 4px; }
-  .night-chip i { color: #f0a08f; font-style: normal; }
-  .night-chip:hover { border-color: var(--here); color: var(--ink); }
   .night-stage, .game-stage { justify-content: flex-start; align-items: stretch; overflow-y: auto; padding: 18px 22px 40px; }
   .np-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; max-width: 1200px; width: 100%; margin: 0 auto; align-items: start; }
   @media (max-width: 1000px) { .np-wrap { grid-template-columns: 1fr; } }
@@ -417,7 +459,7 @@
   .np-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(220px, .9fr); gap: 12px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   .np-row.fixed { background: transparent; border-style: dashed; }
   .np-num { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; background: var(--accent); color: var(--on-accent); }
-  .np-num.g { background: #F0BF17; color: #1a1300; }
+  .np-num.g { background: var(--gold); color: var(--on-gold); }
   .np-num.f { background: var(--panel-2); color: var(--here); border: 1px solid var(--here); }
   .np-lbl { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
   .np-lock { margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 10px; letter-spacing: .5px; }
@@ -426,6 +468,11 @@
   .np-blurb { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
   .np-pick { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
   .np-pick select { text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .np-ready { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .np-r { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .np-r.ok { color: var(--good-ink); } .np-r.no { color: var(--gold); }
+  .np-acts { margin-left: auto; display: inline-flex; gap: 6px; }
+  .np-acts .mbtn { padding: 5px 11px; font-size: 12.5px; }
   .np-notefield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
   .np-notefield input { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px; font: 600 14px inherit; font-family: inherit; text-transform: none; letter-spacing: 0; }
   .np-copy { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-top: 8px; border-top: 1px dashed var(--line); margin-top: 4px; }
@@ -433,8 +480,50 @@
   document.head.appendChild(css);
 
   /* ---------- start ---------- */
+  /* ---------- the phone buzzers' status pill (end of the On TV strip) + its popover ---------- */
+  function paintBuzzPill(){
+    const pill = $("bzPill"), txt = $("bzPillTxt"); if (!pill || !txt) return;
+    const B = window.Buzz, on = B && B.isOn && B.isOn();
+    let label = "Buzzers off", cls = "off";
+    if (on) {
+      const ts = (typeof teams !== "undefined" ? teams : []).filter(t => B.isFb(t.id)), online = ts.filter(t => B.online(t.id)).length;
+      label = ts.length ? `Buzzers \u00B7 ${online}/${ts.length}` : "Buzzers on"; cls = "";
+    } else if (B && B.status === "connecting") label = "Connecting\u2026";
+    if (txt.textContent !== label) txt.textContent = label;
+    pill.classList.toggle("off", !!cls);
+    const dot = pill.querySelector(".bz-dot"); if (dot) dot.classList.toggle("on", !!on);
+  }
+  function placeBuzzPop(){
+    const pop = $("bzPop"), pill = $("bzPill"); if (!pop || !pill || pop.hidden) return;
+    // opens to the right of the rail, lined up with the pill (kept on screen)
+    const r = pill.getBoundingClientRect();
+    pop.style.left = (r.right + 10) + "px";
+    pop.style.top = Math.max(12, Math.min(innerHeight - pop.offsetHeight - 12, r.bottom - pop.offsetHeight)) + "px";
+  }
+  function toggleBuzzPop(open){
+    const pop = $("bzPop"), pill = $("bzPill"); if (!pop) return;
+    pop.hidden = open === undefined ? !pop.hidden : !open;
+    pill.classList.toggle("open", !pop.hidden);
+    if (!pop.hidden) { if (typeof renderBuzzBars === "function") renderBuzzBars(); placeBuzzPop(); }
+  }
+  function railEvents(){
+    const vs = $("viewSwitch");
+    // which gamble step (midpoint / final) was clicked — both open the Gamble tool
+    if (vs) vs.addEventListener("click", e => { const b = e.target.closest("button[data-step]"); if (b) { gambleStep = b.dataset.step; lightRail(); } }, true);
+    const rn = $("railNight");
+    if (rn) rn.addEventListener("click", e => { if (e.target.closest("[data-plan]")) { if (typeof setHostMode === "function") setHostMode("build"); setView("night"); } });
+    const help = $("railHelp");
+    if (help) help.addEventListener("click", () => { const t = $("runSheetTab"); if (t) t.click(); });
+    const pill = $("bzPill");
+    if (pill) pill.addEventListener("click", () => toggleBuzzPop());
+    document.addEventListener("pointerdown", e => { const pop = $("bzPop"); if (pop && !pop.hidden && !pop.contains(e.target) && !e.target.closest("#bzPill")) toggleBuzzPop(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") toggleBuzzPop(false); });
+    addEventListener("resize", placeBuzzPop);
+    paintBuzzPill(); setInterval(paintBuzzPill, 2000);
+  }
+
   function init(){
-    ensureStages(); plannerEvents();
+    ensureStages(); plannerEvents(); railEvents();
     G().onChange(applyAll);
     applyAll();
     loadPlans();

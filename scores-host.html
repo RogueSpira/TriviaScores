@@ -5,24 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Team Wheel &amp; Scoreboard</title>
 <script src="games/registry.js"></script>
+<script src="set-bar.js"></script>
 <style>
+  /* ---------- Themes ----------
+     Host (running the night, in a dark bar): charcoal with orange for actions.
+     Build (making things ahead of time): light, white with teal for actions.
+     Every colour on the laptop page comes from these variables. */
   :root {
-    --bg: #07141a;
-    --panel: #0f2830;
-    --panel-2: #143540;
-    --line: #1f4a52;
-    --ink: #f5f5f5;
-    --muted: #7fa8b0;
-    --accent: #45DBE0;
-    --accent-soft: #45DBE0;
-    --on-accent: #000;
-    --field: #000;
-    --focus: #45DBE0;
-    /* gold = "you are here": the mode, the open tool, the selected category. Teal stays for buttons. */
-    --here: #e7b84a; --here-soft: rgba(231, 184, 74, .10); --on-here: #1a1300;
+    --bg: #131416;
+    --panel: #1c1e21;
+    --panel-2: #25282c;
+    --line: #34383e;
+    --ink: #f3f3f2;
+    --muted: #9aa0a7;
+    --accent: #ff7a1a;
+    --accent-soft: rgba(255, 122, 26, .14);
+    --on-accent: #1d0d00;
+    --field: #0d0e10;
+    --focus: #ff7a1a;
+    /* "you are here": the mode, the open step, the selected category */
+    --here: #ffb24a; --here-soft: rgba(255, 178, 74, .11); --on-here: #1d1100;
+    /* meanings that stay the same everywhere */
+    --good: #3fb95a; --good-ink: #7be08f; --good-soft: rgba(63, 185, 90, .14); --on-good: #04210b;
+    --bad: #c4474d; --bad-ink: #f08a7f; --bad-soft: rgba(196, 71, 77, .14);
+    --gold: #f0bf17; --gold-soft: rgba(240, 191, 23, .14); --on-gold: #2a1d00;
+    --shadow: 0 16px 40px rgba(0, 0, 0, .55);
     /* scoreboard width: shrinks on smaller laptops so the main area keeps room */
-    --side: clamp(360px, 32vw, 420px);
+    --side: clamp(340px, 28vw, 400px);
+    --rail: 196px;
   }
+  body.build-mode {
+    --bg: #eef2f3;
+    --panel: #ffffff;
+    --panel-2: #f2f6f7;
+    --line: #d3dcdf;
+    --ink: #142a30;
+    --muted: #5e747a;
+    --accent: #0e9aa2;
+    --accent-soft: rgba(14, 154, 162, .12);
+    --on-accent: #ffffff;
+    --field: #ffffff;
+    --focus: #0e9aa2;
+    --here: #0b7d84; --here-soft: rgba(14, 154, 162, .10); --on-here: #ffffff;
+    --good: #23944a; --good-ink: #1d7f3f; --good-soft: rgba(35, 148, 74, .12); --on-good: #ffffff;
+    --bad: #c23b3b; --bad-ink: #b3322f; --bad-soft: rgba(194, 59, 59, .10);
+    --gold: #c99400; --gold-soft: rgba(201, 148, 0, .12); --on-gold: #ffffff;
+    --shadow: 0 12px 32px rgba(20, 42, 48, .16);
+    color-scheme: light;
+  }
+  body.host-mode, body:not(.build-mode) { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; height: 100%;
@@ -31,14 +62,48 @@
     font-family: "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
     overflow: hidden;
   }
+  /* rail (tonight's steps) | header + the open tool | scoreboard */
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--side);
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--side);
     grid-template-rows: auto minmax(0, 1fr);
     height: 100vh;
   }
-  .layout > .stage { grid-column: 1; grid-row: 2; min-height: 0; }
-  .layout > .sidebar { grid-column: 2; grid-row: 1 / span 2; }
+  .layout > .rail { grid-column: 1; grid-row: 1 / span 2; }
+  .layout > .stage { grid-column: 2; grid-row: 2; min-height: 0; }
+  .layout > .sidebar { grid-column: 3; grid-row: 1 / span 2; }
+
+  /* ---- The rail ---- */
+  .rail { display: flex; flex-direction: column; gap: 14px; padding: 14px 10px 12px; background: var(--panel); border-right: 1px solid var(--line); min-height: 0; overflow-y: auto; }
+  .rail .mode-pill { display: flex; margin: 0; align-self: stretch; }
+  .rail .mode-pill button { flex: 1; }
+  .rail-night { display: flex; flex-direction: column; gap: 2px; padding: 0 6px; }
+  .rail-night .rn-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); }
+  .rail-night .rn-date { font-size: 15px; font-weight: 800; color: var(--ink); }
+  .rail-night .rn-plan { align-self: flex-start; margin-top: 3px; background: none; border: none; padding: 0; color: var(--accent); font: 700 12px/1.3 inherit; font-family: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .rail-night .rn-warn { font-size: 12px; color: var(--muted); }
+  #viewSwitch { display: flex; flex-direction: column; gap: 3px; }
+  #viewSwitch .rail-cap { font-size: 10.5px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); padding: 10px 8px 4px; }
+  #viewSwitch .rail-cap:first-child { padding-top: 0; }
+  #viewSwitch button {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: transparent; border: 1px solid transparent; color: var(--ink); opacity: .78;
+    padding: 9px 10px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font: 700 14.5px/1.15 "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    cursor: pointer; transition: background .12s ease, color .12s ease, opacity .12s ease;
+  }
+  #viewSwitch button:hover { opacity: 1; background: var(--panel-2); }
+  #viewSwitch button.on { opacity: 1; color: var(--here); background: var(--here-soft); border-color: var(--here); }
+  #viewSwitch .rb { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 900; }
+  #viewSwitch button.on .rb { background: var(--here); border-color: var(--here); color: var(--on-here); }
+  #viewSwitch .rb.g { color: var(--gold); }
+  #viewSwitch .rsub { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; }
+  #viewSwitch .rtxt { min-width: 0; overflow: hidden; }
+  .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  .rail-help { background: transparent; border: 1px dashed var(--line); color: var(--muted); border-radius: 10px; padding: 9px 10px; font: 700 13px/1.2 inherit; font-family: inherit; cursor: pointer; text-align: left; }
+  .rail-help:hover { color: var(--ink); border-color: var(--accent); }
+  body.build-mode:not(.view-feud) .rail-help { display: none; }
 
   /* ---- Wheel stage ---- */
   .stage {
@@ -52,7 +117,7 @@
   }
   .wheel-holder {
     position: relative;
-    width: min(calc(100vh - 360px), 90%);   /* room for the taller header (TV strip + tool tabs + tool bar) */
+    width: min(calc(100vh - 250px), 90%);   /* room for the header (TV strip + tool bar) */
     aspect-ratio: 1;
   }
   .pointer {
@@ -110,8 +175,8 @@
   .result-inner { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .remove-btn {
     background: transparent;
-    border: 1px solid #b5484e;
-    color: #d9736f;
+    border: 1px solid var(--bad);
+    color: var(--bad-ink);
     padding: 9px 22px;
     border-radius: 999px;
     font-size: 14px;
@@ -119,7 +184,7 @@
     cursor: pointer;
     transition: all .12s ease;
   }
-  .remove-btn:hover { background: #b5484e; color: #fff; }
+  .remove-btn:hover { background: var(--bad); color: #fff; }
   .toolbar button:disabled { opacity: .4; cursor: not-allowed; }
   .toolbar button:disabled:hover { border-color: var(--line); }
 
@@ -153,7 +218,7 @@
     font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
     transition: all .1s ease;
   }
-  .quick-btn:hover { border-color: #3cb44b; color: #6ee08a; background: rgba(60,180,75,.12); }
+  .quick-btn:hover { border-color: var(--good); color: var(--good-ink); background: var(--good-soft); }
   .quick-btn.bump { animation: bump .25s ease; }
   @keyframes bump { 50% { transform: scale(1.12); } }
   #historyBtn {
@@ -229,9 +294,9 @@
     transition: all .1s ease;
   }
   .bet-btn.allin { letter-spacing: .3px; }
-  .bet-btn.allin:hover { border-color: #f5c518; color: #f5c518; background: rgba(245,197,24,.12); }
-  .bet-btn.won:hover { border-color: #3cb44b; color: #6ee08a; background: rgba(60,180,75,.14); }
-  .bet-btn.lost:hover { border-color: #b5484e; color: #d9736f; background: rgba(181,72,78,.14); }
+  .bet-btn.allin:hover { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
+  .bet-btn.won:hover { border-color: var(--good); color: var(--good-ink); background: var(--good-soft); }
+  .bet-btn.lost:hover { border-color: var(--bad); color: var(--bad-ink); background: var(--bad-soft); }
   .team-row.leader { border-color: var(--accent); }
   .rank {
     font-size: 12px; color: var(--muted);
@@ -310,8 +375,8 @@
     padding: 0; flex: 0 0 auto;
     transition: all .1s ease;
   }
-  .op-btn.plus:hover { border-color: #3cb44b; color: #6ee08a; background: rgba(60,180,75,.12); }
-  .op-btn.minus:hover { border-color: #b5484e; color: #d9736f; background: rgba(181,72,78,.12); }
+  .op-btn.plus:hover { border-color: var(--good); color: var(--good-ink); background: var(--good-soft); }
+  .op-btn.minus:hover { border-color: var(--bad); color: var(--bad-ink); background: var(--bad-soft); }
   .del-btn {
     background: transparent; border: 1px solid var(--line);
     color: var(--muted); border-radius: 7px;
@@ -319,7 +384,7 @@
     font-size: 13px; flex: 0 0 auto;
     display: flex; align-items: center; justify-content: center;
   }
-  .del-btn:hover { border-color: #b5484e; color: #d9736f; }
+  .del-btn:hover { border-color: var(--bad); color: var(--bad-ink); }
 
   /* Crowded roster: tighten everything so all teams stay on screen */
   .team-list.dense { gap: 3px; padding-top: 6px; padding-bottom: 6px; }
@@ -337,6 +402,8 @@
   .pz-btn:hover:not(:disabled) { border-color: var(--here); color: var(--here); background: var(--here-soft); }
   .pz-btn:disabled { opacity: .35; cursor: not-allowed; }
   .pz-btn.buy { margin-right: auto; }
+  .bet-box { flex-wrap: wrap; }   /* narrow screens: wrap rather than cut buttons off */
+  @media (max-width: 1400px) { .bet-btn { padding: 5px 5px; font-size: 11px; } .pz-btn { padding: 0 5px; font-size: 11px; } .bet-input { width: 46px; } .bet-box { gap: 3px; } }
   .pz-btn.busy { opacity: .5; pointer-events: none; }
   .team-list.dense .pz-btn { height: 22px; }
   .music-foot:empty { display: none; }
@@ -361,7 +428,7 @@
 
   /* ---- Header: what THIS screen shows (tabs) + what the TV shows (bar) ---- */
   #topBar {
-    grid-column: 1; grid-row: 1; z-index: 5; min-width: 0;
+    grid-column: 2; grid-row: 1; z-index: 5; min-width: 0;
     display: flex; flex-direction: column; gap: 6px;
     padding: 10px 20px 12px;
     border-bottom: 1px solid var(--line);
@@ -369,19 +436,22 @@
   }
   .hdr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .hdr-lbl { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); min-width: 46px; }
-  #tvBar { display: flex; gap: 5px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: thin; min-width: 0; }
-  .tvcol { display: flex; flex-direction: column; gap: 3px; }
-  .tvcap { font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); padding-left: 5px; }
-  .hdr-row.tv-row { flex-wrap: nowrap; align-items: flex-end; padding-bottom: 9px; border-bottom: 1px dashed var(--line); min-width: 0; }
-  .hdr-row.tv-row > .hdr-lbl { padding-bottom: 10px; flex: 0 0 auto; }
-  .tvgrp { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  /* one line: each group is a pill with its caption inside (round numbers for tonight's games) */
+  #tvBar { display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: thin; min-width: 0; flex: 1 1 auto; }
+  .tvcol { display: flex; flex-direction: row; align-items: center; gap: 2px; flex: 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .tvcap { font-size: 9.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); padding: 0 5px 0 6px; white-space: nowrap; }
+  .tvcol > .tvcap:not(.rnd) { display: none; }
+  .tvcap.rnd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin: 0 2px 0 3px; border-radius: 999px; background: var(--panel-2); color: var(--ink); letter-spacing: 0; font-size: 10.5px; }
+  .hdr-row.tv-row { flex-wrap: nowrap; align-items: center; padding-bottom: 9px; border-bottom: 1px dashed var(--line); min-width: 0; }
+  .tvgrp { display: flex; gap: 2px; }
   .tvgrp button {
     background: transparent; border: none; color: var(--ink);
-    padding: 7px 5px; border-radius: 7px; cursor: pointer;
+    padding: 7px 6px; border-radius: 7px; cursor: pointer;
     font: 700 11.5px/1 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; white-space: nowrap;
     transition: background .12s ease, color .12s ease;
   }
   .tvgrp button:hover { background: var(--panel-2); }
+  @media (max-width: 1400px) { .tvgrp button { padding: 7px 4px; font-size: 11px; } .tvcap.rnd { margin: 0 1px 0 2px; } }
   .tvgrp button.on { background: var(--accent); color: var(--on-accent); }
   .rv-btn {
     background: var(--panel); border: 1px solid var(--line); color: var(--ink);
@@ -390,23 +460,22 @@
   .rv-btn:hover { border-color: var(--accent); }
   .rv-btn:disabled { opacity: .4; cursor: not-allowed; }
   .rv-next { background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-width: 190px; }
-  .rv-next.winner { background: #F0BF17; border-color: #F0BF17; color: #000; }
+  .rv-next.winner { background: var(--gold); border-color: var(--gold); color: #000; }
   .rv-status { font-size: 12.5px; color: var(--muted); }
-  /* 2. Laptop tools: folder tabs that sit on top of 3. the tool bar for that tool */
-  .toolnav { display: flex; align-items: flex-end; gap: 4px 10px; margin-top: 4px; min-width: 0; flex-wrap: wrap; }
-  #viewSwitch { display: flex; gap: 3px; }
-  #viewSwitch button {
-    background: transparent; border: 1px solid transparent; border-bottom: none; color: var(--muted);
-    padding: 9px 16px 10px; border-radius: 10px 10px 0 0; margin-bottom: -1px; white-space: nowrap;
-    font: 700 14.5px/1 "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-    cursor: pointer; transition: color .15s ease, background .15s ease;
-  }
-  #viewSwitch button:hover { color: var(--ink); background: var(--panel); }
-  #viewSwitch button.on { color: var(--here); background: linear-gradient(var(--here-soft), var(--here-soft)), var(--panel); border-color: var(--here); box-shadow: inset 0 3px 0 var(--here); position: relative; z-index: 1; }
-  #viewSwitch button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(var(--here-soft), var(--here-soft)), var(--panel); }
-  .subbar { background: var(--panel); border: 1px solid var(--here); border-radius: 0 10px 10px 10px; padding: 8px 10px; position: relative;
+  .subbar { background: var(--panel); border: 1px solid var(--here); border-radius: 10px; padding: 8px 10px; position: relative; margin-top: 4px;
     box-shadow: inset 0 0 0 9999px var(--here-soft); }
   .sub { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-height: 34px; }
+  /* how-to notes: hidden until the "?" in the tool bar is pressed */
+  .subbar { padding-right: 48px; }
+  .qhint { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--muted); font: 800 14px/1 inherit; font-family: inherit; cursor: pointer; }
+  .qhint:hover, .qhint[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  body:not(.show-hints) :is(.sub-note, .jp-hint, .tool-hint, .g-note,) { display: none !important; }
+  body.show-hints :is(.sub-note, .jp-hint, .tool-hint) { flex-basis: 100%; }
+  /* a tool bar with nothing but notes in it (notes hidden): just the "?" */
+  body:not(.show-hints) .subbar:not(:has(.sub:not([hidden]) > :not(.sub-note))) { background: transparent; border-color: transparent; min-height: 0; padding-top: 0; padding-bottom: 0; }
+  body:not(.show-hints) .subbar:not(:has(.sub:not([hidden]) > :not(.sub-note))) .sub { min-height: 30px; }
+  body.show-hints .jp-foot .jp-hint, body.show-hints .jp-ahead .jp-hint { flex-basis: auto; }
   .sub-grp { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
   .sub-lbl { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
   .sub-end { margin-left: auto; display: flex; gap: 8px; }
@@ -422,9 +491,18 @@
   .sub .music-on { gap: 8px; }
   /* 1. On the TV strip */
   .tv-lbl { color: var(--accent) !important; min-width: 0 !important; white-space: nowrap; }
-  .tv-head { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; flex: 0 0 auto; }
-  .tv-open { display: inline-block; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--accent); color: var(--accent); background: transparent;
-    font: 700 11.5px/1 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; text-decoration: none; white-space: nowrap; }
+  .tv-head { display: flex; flex-direction: row; align-items: center; gap: 7px; flex: 0 0 auto; }
+  /* phone buzzers: a status pill at the end of the TV strip; the popover has connect / Join QR / test */
+  .bz-pill { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
+    border-radius: 10px; padding: 9px 10px; font: 700 13px/1 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; cursor: pointer; white-space: nowrap; text-align: left; }
+  .bz-pill:hover, .bz-pill.open { border-color: var(--accent); }
+  .bz-pill .bz-dot { box-shadow: none; }
+  .bz-pill.off { color: var(--muted); }
+  .bz-pop { position: fixed; z-index: 60; width: min(640px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow); padding: 12px; }
+  .bz-pop .bz-bar { margin: 0; border: none; background: transparent; padding: 0; }
+  .tv-open { display: block; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent); background: transparent;
+    font: 700 13px/1.2 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; text-decoration: none; white-space: nowrap; }
+  body.build-mode:not(.view-feud) .tv-open, body.build-mode:not(.view-feud) .bz-pill { display: none; }
   .tv-open:hover { background: var(--accent); color: var(--on-accent); }
   /* Host / Build modes, Run sheet, Tutorial */
   /* Host / Build: the mode decides what the header and each tool show */
@@ -437,26 +515,29 @@
   body.dev-mode .dev-only { display: revert !important; }
   body.host-mode .build-only { display: none !important; }
   body.build-mode .host-only { display: none !important; }
-  /* Build (except Feud): no scoreboard — the thing you're making gets the room. The On TV strip always stays. */
-  body.build-mode:not(.view-feud) .layout { grid-template-columns: 1fr; }
+  /* Build (except Feud): no scoreboard — the thing you're making gets the room */
+  body.build-mode:not(.view-feud) .layout { grid-template-columns: var(--rail) minmax(0, 1fr); }
   body.build-mode:not(.view-feud) .layout > .sidebar { display: none; }
   /* Build is for making things ahead of time: the TV is run from Host (Feud ignores the mode, so it keeps the strip) */
   body.build-mode:not(.view-feud) .tv-row { display: none; }
   body.build-mode:not(.view-feud) #saveIndicator { right: 18px; }
   body.build-mode:not(.view-feud) #f_toast { left: 50vw; }
-  .jp-tonight { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
-  .jp-tonight select { text-transform: none; letter-spacing: 0; font: 700 13px "Helvetica Neue", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; max-width: 340px; }
 
   [hidden] { display: none !important; }
 
   /* laptop / desktop: the page itself never scrolls — the panels inside it do */
   @media (min-width: 821px) { html, body { overflow: clip; } }
   /* narrow window / tablet: everything stacks and the page scrolls */
+  /* smaller laptops: a narrower rail and scoreboard */
+  @media (max-width: 1400px) { :root { --rail: 176px; --side: clamp(340px, 27vw, 360px); } .tv-open { font-size: 12.5px; } .tv-lbl { font-size: 0; } .tv-lbl::after { content: "TV"; font-size: 11px; } #viewSwitch button { font-size: 13.5px; } }
   @media (max-width: 820px) {
     html, body { overflow: auto; height: auto; }
-    .layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; }
-    .layout > .sidebar { grid-column: 1; grid-row: 3; }
+    .layout, body.build-mode:not(.view-feud) .layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; height: auto; }
+    .layout > .rail { grid-column: 1; grid-row: 1; flex-direction: row; flex-wrap: wrap; align-items: center; overflow: visible; border-right: none; border-bottom: 1px solid var(--line); }
+    #viewSwitch { flex-direction: row; flex-wrap: wrap; } #viewSwitch .rail-cap, .rail-foot { display: none; }
+    #topBar { grid-column: 1; grid-row: 2; }
+    .layout > .stage { grid-column: 1; grid-row: 3; }
+    .layout > .sidebar { grid-column: 1; grid-row: 4; }
     .stage { height: 75vh; }
     .sidebar { height: auto; border-left: none; border-top: 1px solid var(--line); }
     .team-list { max-height: none; }
@@ -476,9 +557,21 @@
   }
   #saveIndicator.show { opacity: 1; }
 
-  /* New night button — slightly warned styling */
-  #newNightBtn:hover { border-color: #d9736f; color: #d9736f; }
-  .toolbar #hideAllBtn, .toolbar #newNightBtn { flex-basis: calc(50% - 6px); }
+  /* Night setup menu: the whole-night (destructive) actions live here,
+     away from Sort / Shuffle */
+  .toolbar .ns-wrap { position: relative; flex: 1 1 calc(33% - 6px); display: flex; }
+  .toolbar .ns-wrap > button { flex: 1; }
+  #nightMenuBtn[aria-expanded="true"] { border-color: var(--bad-ink); color: var(--bad-ink); }
+  .ns-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 80; width: 260px;
+    background: var(--panel); border: 1px solid var(--bad-ink); border-radius: 12px; padding: 6px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
+  .ns-menu[hidden] { display: none; }
+  .ns-cap { font-size: 11px; color: var(--bad-ink); font-weight: 700; padding: 4px 8px 2px; }
+  .toolbar .ns-menu button.ns-item { flex: none; text-align: left; white-space: normal; padding: 8px 10px;
+    background: transparent; border: 1px solid transparent; color: var(--ink); }
+  .toolbar .ns-menu button.ns-item:hover { background: var(--bad-soft); border-color: var(--bad-ink); color: var(--bad-ink); }
+  .ns-item b { display: block; font-size: 13px; }
+  .ns-item small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 
   /* Leaderboard link */
 
@@ -496,7 +589,7 @@
   .audit-head > span { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
   .audit-head-btns { display: flex; gap: 6px; }
   .audit-clear { background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 11px; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
-  .audit-clear:hover { border-color: #d9736f; color: #d9736f; }
+  .audit-clear:hover { border-color: var(--bad-ink); color: var(--bad-ink); }
   #closeHistory:hover { border-color: var(--accent); color: var(--accent); }
   #auditList { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
   .audit-empty { color: var(--muted); font-size: 12px; font-style: italic; padding: 6px 0; }
@@ -504,8 +597,8 @@
   .audit-time { color: var(--muted); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
   .audit-team { flex: 1 1 auto; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .audit-change { flex: 0 0 auto; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .audit-change.pos { color: var(--green-soft, #6ee08a); }
-  .audit-change.neg { color: #d9736f; }
+  .audit-change.pos { color: var(--green-soft, var(--good-ink)); }
+  .audit-change.neg { color: var(--bad-ink); }
   .audit-tot { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
   .audit-kind { flex: 0 0 auto; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
   .audit-undo { flex: 0 0 auto; background: transparent; border: 1px solid var(--accent); color: var(--accent); font-size: 10px; padding: 2px 7px; border-radius: 5px; cursor: pointer; }
@@ -534,7 +627,12 @@
   }
   .mbtn:hover { border-color: var(--accent); }
   .mbtn.on { border-color: var(--accent); color: var(--accent); }
-  .mbtn.warn:hover { border-color: #d9736f; color: #d9736f; }
+  /* one button system: .primary (main action), plain (secondary), .quiet (low-key), .warn (destructive) */
+  .mbtn { font-weight: 600; }
+  .mbtn.warn { color: var(--bad-ink); }
+  .mbtn.warn:hover { border-color: var(--bad-ink); background: var(--bad-soft); }
+  .mbtn.quiet { background: transparent; border-color: transparent; color: var(--muted); }
+  .mbtn.quiet:hover { color: var(--ink); border-color: var(--line); }
   .mbtn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 800; }
   .mbtn.primary:hover { filter: brightness(.92); }
   .mbtn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
@@ -542,7 +640,7 @@
     font-size: 15px; color: var(--muted); min-height: 22px;
   }
   .now-playing b { color: var(--accent-soft); }
-  .now-playing .err { color: #f0a08f; }
+  .now-playing .err { color: var(--bad-ink); }
   .music-on { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .yt-box.tv-mode { display: none; }
   .yt-box {
@@ -577,13 +675,13 @@
     font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums;
   }
   .play-btn:hover { filter: brightness(.92); }
-  .play-btn.playing { background: #f5c518; }
+  .play-btn.playing { background: var(--gold); }
   .play-btn:disabled { background: var(--panel-2); color: var(--muted); cursor: not-allowed; }
   .answer { min-width: 150px; }
   .answer .t { font-size: 16px; font-weight: 800; line-height: 1.2; }
   .answer .ay { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
   .answer .ay b { color: var(--ink); font-weight: 700; }
-  .answer .warn { font-size: 11.5px; color: #f0a08f; margin-top: 3px; }
+  .answer .warn { font-size: 11.5px; color: var(--bad-ink); margin-top: 3px; }
   tr.is-playing td { background: rgba(69,219,224,.07); }
   td.marks { text-align: center; white-space: nowrap; padding: 6px 3px; }
   .mk {
@@ -593,7 +691,7 @@
   }
   .mk:hover { border-color: var(--accent); color: var(--ink); }
   .mk + .mk { margin-left: 2px; }
-  .mk.on { background: #3cb44b; border-color: #3cb44b; color: #000; }
+  .mk.on { background: var(--good); border-color: var(--good); color: #000; }
   table.music tfoot td { border-bottom: none; }
   .tot-label { text-align: right; }
   .add-cell { text-align: center; padding: 8px 3px !important; }
@@ -603,8 +701,8 @@
     font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums;
   }
   .add-team-btn:hover { filter: brightness(.92); }
-  .add-team-btn.done { background: transparent; color: #6ee08a; border-color: var(--line); cursor: default; font-weight: 700; filter: none; }
-  .add-team-btn.neg { background: transparent; color: #d9736f; border-color: #b5484e; }
+  .add-team-btn.done { background: transparent; color: var(--good-ink); border-color: var(--line); cursor: default; font-weight: 700; filter: none; }
+  .add-team-btn.neg { background: transparent; color: var(--bad-ink); border-color: var(--bad); }
   .add-none { color: var(--muted); }
   .music-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .music-foot .note { font-size: 12.5px; color: var(--muted); }
@@ -612,7 +710,7 @@
   /* ---- Feud (scoped so it can't collide with the scoreboard styles) ---- */
   /* the top border keeps scrolled cards from sliding under the fixed top bar */
   #feudStage { justify-content: flex-start; align-items: stretch; padding: 16px 24px 24px; overflow-y: auto; gap: 0; }
-  #feudStage { --blue:#2f6bff; --green:#3cb44b; --green-soft:#6ee08a; --red:#b5484e; --red-soft:#d9736f; }
+  #feudStage { --blue:var(--accent); --green:var(--good); --green-soft:var(--good-ink); --red:var(--bad); --red-soft:var(--bad-ink); }
   #feudStage .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
   #feudStage .card h2 { font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); margin:0 0 12px; }
   #feudStage label { display:block; font-size:11px; color:var(--muted); margin:0 0 6px; text-transform:uppercase; letter-spacing:1px; }
@@ -620,12 +718,13 @@
     background:var(--field); border:1px solid var(--line); color:var(--ink); font-size:14.5px; padding:9px 11px; border-radius:9px; font-family:inherit; }
   #feudStage input:focus, #feudStage select:focus, #feudStage textarea:focus { outline:none; border-color:var(--blue); }
   #feudStage select { width:100%; }
-  #feudStage .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--line); background:var(--panel-2); color:var(--ink); padding:9px 15px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; }
+  #feudStage .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--line); background:var(--panel-2); color:var(--ink); padding:8px 14px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
   #feudStage .btn:hover { border-color:var(--accent); }
-  #feudStage .btn.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
-  #feudStage .btn.aqua { background:var(--accent); color:#000; border-color:var(--accent); }
-  #feudStage .btn.green { background:var(--green); color:#fff; border-color:var(--green); }
-  #feudStage .btn.danger:hover { border-color:var(--red); color:var(--red-soft); }
+  #feudStage .btn.primary, #feudStage .btn.aqua { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:800; }
+  #feudStage .btn.primary:hover, #feudStage .btn.aqua:hover { filter:brightness(.92); }
+  #feudStage .btn.green { background:var(--green); color:var(--on-good); border-color:var(--green); }
+  #feudStage .btn.danger { color:var(--bad-ink); }
+  #feudStage .btn.danger:hover { border-color:var(--bad-ink); background:var(--bad-soft); }
   #feudStage .btn.sm { padding:6px 10px; font-size:12px; }
   #feudStage .btn:disabled { opacity:.4; cursor:not-allowed; }
   #feudStage .btn-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
@@ -649,7 +748,7 @@
   #feudStage .play-slot .n { font-weight:800; width:24px; color:var(--muted); }
   #feudStage .play-slot .a { flex:1 1 auto; font-weight:700; }
   #feudStage .play-slot .c { color:var(--accent-soft); font-weight:800; width:50px; text-align:right; }
-  #feudStage .play-slot.revealed { background:rgba(60,180,75,.12); border-color:var(--green); }
+  #feudStage .play-slot.revealed { background:var(--good-soft); border-color:var(--green); }
   #feudStage .teams-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
   #feudStage .fteam { border:1px solid var(--line); border-top:4px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--panel-2); text-align:center; }
   #feudStage .fteam .fname { font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:4px; }
@@ -667,25 +766,25 @@
   #feudStage .section { display:none; } #feudStage .section.active { display:block; }
   #feudStage .urls { font-size:12px; color:var(--muted); margin-top:10px; word-break:break-all; } #feudStage .urls b { color:var(--ink); }
   #feudStage .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  #feudStage .strike-xs span { font-size:34px; color:#3a4d52; } #feudStage .strike-xs span.on { color:#ff3b3b; }
-  #feudStage .offline { border:1px solid #b5484e; background:rgba(181,72,78,.12); color:#f0a08f; padding:10px 12px; border-radius:10px; font-size:13px; margin-bottom:12px; }
+  #feudStage .strike-xs span { font-size:34px; color:var(--line); } #feudStage .strike-xs span.on { color:var(--bad); }
+  #feudStage .offline { border:1px solid var(--bad); background:var(--bad-soft); color:var(--bad-ink); padding:10px 12px; border-radius:10px; font-size:13px; margin-bottom:12px; }
   #f_toast { position:fixed; bottom:20px; left:calc((100vw - var(--side)) / 2); transform:translateX(-50%); background:var(--panel-2); border:1px solid var(--line); padding:11px 18px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:60; }
   #f_toast.show { opacity:1; }
 
   /* ---- Phone buzzers ---- */
-  .bz-dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6b70; flex: 0 0 auto; box-shadow: 0 0 0 2px var(--panel); }
+  .bz-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; box-shadow: 0 0 0 2px var(--panel); }
   .row-top .bz-dot { cursor: pointer; width: 11px; height: 11px; }
-  .bz-dot.rel { background: #f0bf17; box-shadow: 0 0 0 2px var(--panel), 0 0 8px rgba(240,191,23,.7); cursor: default; }
+  .bz-dot.rel { background: var(--gold); box-shadow: 0 0 0 2px var(--panel), 0 0 8px var(--gold); cursor: default; }
   .bz-timer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .bz-timer .bz-tnum { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; line-height: 1; }
   .bz-timer .bz-tbar { flex: 1 1 160px; height: 12px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; min-width: 120px; }
-  .bz-timer .bz-tbar i { display: block; height: 100%; width: 100%; background: #3cdc5a; transform-origin: left; }
-  .bz-timer.low .bz-tnum { color: #f0bf17; } .bz-timer.low .bz-tbar i { background: #f0bf17; }
-  .bz-timer.done .bz-tnum { color: #d9736f; } .bz-timer.paused .bz-tnum { color: var(--muted); }
+  .bz-timer .bz-tbar i { display: block; height: 100%; width: 100%; background: var(--good); transform-origin: left; }
+  .bz-timer.low .bz-tnum { color: var(--gold); } .bz-timer.low .bz-tbar i { background: var(--gold); }
+  .bz-timer.done .bz-tnum { color: var(--bad-ink); } .bz-timer.paused .bz-tnum { color: var(--muted); }
   .bz-timer .bz-tlbl { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
   .jp-clipctl .mc-on { font-weight: 800; }
-  .jp-clipctl .mc-play { background: #3cb44b; border-color: #3cb44b; color: #04210b; animation: bzpulse 1.6s ease-in-out infinite; }
-  .jp-clipctl .mc-pause { background: #f0bf17; border-color: #f0bf17; color: #2a1d00; }
+  .jp-clipctl .mc-play { background: var(--good); border-color: var(--good); color: var(--on-good); animation: bzpulse 1.6s ease-in-out infinite; }
+  .jp-clipctl .mc-pause { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
   .jp-clipon { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--muted); }
   .jp-clipon button { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font-size: 12px; cursor: pointer; }
   .jp-clipon button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 800; }
@@ -696,13 +795,13 @@
   .jp-cliphost audio { display: block; }
   .bz-mid { font-size: 17px !important; font-weight: 800 !important; padding: 13px 18px !important; flex: 1 1 220px; }
   .bz-judge { display: flex; gap: 10px; flex-wrap: wrap; }
-  .bz-nobody { background: #f3f4f6 !important; color: #c0262d !important; border-color: #f3f4f6 !important; }
+  .bz-nobody { background: #f3f4f6 !important; color: var(--bad) !important; border-color: #f3f4f6 !important; }
   .bz-nobody:hover { background: #fff !important; }
-  .bz-done { border-color: #3cb44b; }
+  .bz-done { border-color: var(--good); }
   .bz-remote { color: var(--accent); font-size: 13px; font-weight: 700; text-decoration: none; padding: 6px 8px; border-radius: 8px; }
   .bz-remote:hover { background: var(--panel-2); }
   .bz-big { font-size: 22px !important; font-weight: 800 !important; padding: 18px 24px !important; width: 100%; border-radius: 12px !important; letter-spacing: .5px; }
-  .bz-dot.on { background: #3cdc5a; box-shadow: 0 0 0 2px var(--panel), 0 0 8px rgba(60,220,90,.7); }
+  .bz-dot.on { background: var(--good); box-shadow: 0 0 0 2px var(--panel), 0 0 8px var(--good); }
   .bz-dot[hidden] { display: none; }
   .row-top .bz-dot { margin: 0 -2px 0 -4px; }
   .bz-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
@@ -710,16 +809,16 @@
   .bz-bar .bz-count { font-weight: 700; display: flex; align-items: center; gap: 7px; }
   .bz-bar .bz-sp { margin-left: auto; }
   .bz-bar input { background: var(--field); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 6px 9px; width: 130px; font-size: 13px; }
-  .bz-bar .bz-err { color: #f0a08f; font-weight: 700; }
+  .bz-bar .bz-err { color: var(--bad-ink); font-weight: 700; }
   .bz-bar .bz-hint { color: var(--muted); font-size: 12px; }
   .bz-test { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
   .bz-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--muted); }
-  .bz-chip.ok { color: #6ee08a; border-color: #3cb44b; background: rgba(60,180,75,.14); }
+  .bz-chip.ok { color: var(--good-ink); border-color: var(--good); background: var(--good-soft); }
   .bz-chip i { width: 9px; height: 9px; border-radius: 50%; }
   .bz-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .bz-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .bz-state { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #3a4a50; color: #c9d6d9; }
-  .bz-state.open { background: #3cdc5a; color: #04210b; animation: bzpulse 1.1s ease-in-out infinite; }
+  .bz-state { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: var(--line); color: #c9d6d9; }
+  .bz-state.open { background: var(--good); color: var(--on-good); animation: bzpulse 1.1s ease-in-out infinite; }
   .bz-state.buzzed { background: var(--accent); color: var(--on-accent); }
   @keyframes bzpulse { 50% { opacity: .55; } }
   .bz-first { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
@@ -728,19 +827,10 @@
   .bz-order .bz-chip b { color: var(--ink); }
   .bz-order .bz-chip small { font-weight: 600; color: var(--muted); }
   .bz-note { font-size: 12.5px; color: var(--muted); }
-  .bz-ok { background: #3cb44b !important; border-color: #3cb44b !important; color: #04210b !important; }
-  .bz-bad { border-color: #d9736f !important; color: #f0a08f !important; }
+  .bz-ok { background: var(--good) !important; border-color: var(--good) !important; color: var(--on-good) !important; }
+  .bz-bad { border-color: var(--bad-ink) !important; color: var(--bad-ink) !important; }
 
   /* ---- Saved Jeopardy boards ---- */
-  .jp-gamename { font-size: 13px; color: var(--muted); margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
-  .jp-gamename b { color: var(--ink); }
-  .jp-gamename.unsaved b { color: #f0bf17; }
-  .jl-now { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
-  .jl-now.unsaved { border-color: #f0bf17; }
-  .jl-now .lbl { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
-  .jl-now input, .jl-new input { background: var(--field); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 8px 10px; font-size: 14px; min-width: 240px; }
-  .jl-now input:focus, .jl-new input:focus { outline: none; border-color: var(--accent); }
-  .jl-now .hint { font-size: 12.5px; color: var(--muted); }
   .jl-new { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .jl-list { display: flex; flex-direction: column; gap: 8px; }
   .jl-row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; }
@@ -769,7 +859,7 @@
   .jp-gcat.current small { color: var(--on-accent); }
   .jp-gcat.used { opacity: .5; background: transparent; }
   .jp-gcat.used b { text-decoration: line-through; }
-  .jp-gcat.empty small:last-child { color: #d9736f; }
+  .jp-gcat.empty small:last-child { color: var(--bad-ink); }
   .jp-h { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; min-height: 52px;
     display: flex; flex-direction: column; justify-content: center; text-align: center; font-weight: 800; font-size: 13px; line-height: 1.2; word-break: break-word; }
   .jp-h.hidden-tv { opacity: .55; border-style: dashed; }
@@ -779,7 +869,7 @@
   .jp-cell:hover { border-color: var(--accent); }
   .jp-cell.used { color: var(--muted); background: transparent; text-decoration: line-through; opacity: .55; }
   .jp-cell.current { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .jp-cell.empty { color: #b5484e; }
+  .jp-cell.empty { color: var(--bad); }
   .jp-cell .mi { position: absolute; top: 3px; right: 5px; font-size: 11px; }
   .jp-cell .pz { position: absolute; bottom: 2px; right: 4px; font-size: 13px; line-height: 1; text-decoration: none; display: inline-block; }
   .jp-cell.used .pz { opacity: .7; }
@@ -793,10 +883,10 @@
   .jp-panel .jp-medialink { font-size: 13px; color: var(--muted); word-break: break-all; }
   .jp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .jp-timer { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 54px; text-align: center; }
-  .jp-timer.out { color: #d9736f; }
+  .jp-timer.out { color: var(--bad-ink); }
   .jp-award { background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 13px; border-top: 3px solid var(--line); }
-  .jp-award:hover { border-color: #3cb44b; color: #6ee08a; }
-  .jp-award.given { background: rgba(60,180,75,.18); border-color: #3cb44b; color: #6ee08a; }
+  .jp-award:hover { border-color: var(--good); color: var(--good-ink); }
+  .jp-award.given { background: var(--good-soft); border-color: var(--good); color: var(--good-ink); }
   .jp-note { font-size: 13px; color: var(--muted); }
   .jp-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
   .jp-hint { font-size: 12.5px; color: var(--muted); margin-right: auto; }
@@ -809,10 +899,9 @@
   #jpAutoOpen { width: auto; }
   .jp-values { display: flex; align-items: center; gap: 6px; }
   .jp-values input { width: 78px; text-align: right; font-weight: 700; }
-  .jp-cattabs { display: flex; gap: 6px; flex-wrap: wrap; }
   .jp-arrange { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  .jp-arrange summary { cursor: pointer; font-weight: 800; font-size: 13px; color: var(--ink); }
-  .jp-arrange summary .jp-hint { font-weight: 500; }
+  .jp-ahead { font-weight: 800; font-size: 13px; color: var(--ink); margin-bottom: 6px; }
+  .jp-ahead .jp-hint { font-weight: 500; }
   .jp-agrid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
   .jp-at { position: relative; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); padding: 5px 7px; min-height: 44px; cursor: grab; user-select: none;
     font-size: 11px; line-height: 1.25; color: var(--muted); overflow: hidden; }
@@ -826,9 +915,6 @@
   .jp-at .pz { position: absolute; right: 4px; bottom: 3px; font-size: 12px; }
   .jp-at .ti { position: absolute; right: 4px; top: 3px; font-size: 11px; }
   .jp-qcard.flash { outline: 2px solid var(--accent); outline-offset: 2px; transition: outline-color 1s; }
-  .jp-cattab { padding: 7px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .jp-cattab.active { background: var(--here); color: var(--on-here); border-color: var(--here); }
-  .jp-cattab .cnt { opacity: .75; font-size: 11px; }
   .jp-cated { display: flex; flex-direction: column; gap: 8px; }
   .jp-cated .catname { font-size: 16px; font-weight: 800; width: 100%; }
   .jp-status { font-size: 13.5px; color: var(--ink); background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
@@ -849,7 +935,7 @@
   .jp-side.drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
   .jp-sidehd { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
   .jp-sidelbl { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
-  .jp-side.resp .jp-sidelbl { color: #6ee08a; }
+  .jp-side.resp .jp-sidelbl { color: var(--good-ink); }
   .jp-ttabs { display: flex; gap: 3px; }
   .jp-tt { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
   .jp-tt span { font-weight: 800; }
@@ -867,10 +953,10 @@
   .jp-side .msrc { word-break: break-all; font-size: 11px; color: var(--muted); max-height: 30px; overflow: hidden; }
   .jp-side .mini { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 11.5px; }
   .jp-side .mini:hover { border-color: var(--accent); color: var(--ink); }
-  .jp-side .err { color: #f0a08f; font-size: 11.5px; }
+  .jp-side .err { color: var(--bad-ink); font-size: 11.5px; }
   .jp-side .err:empty { display: none; }
   .jp-side input.start { width: 60px; padding: 3px 6px; font-size: 12px; }
-  .jp-side input.bad { border-color: #d9736f; }
+  .jp-side input.bad { border-color: var(--bad-ink); }
   .jp-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--ink); font-weight: 700; }
   .jp-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .jp-switch i { width: 30px; height: 17px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; flex: 0 0 auto; }
@@ -886,14 +972,14 @@
     padding: 7px 8px; border-radius: 7px; font-size: 13.5px; font-family: inherit;
   }
   .edit-in:focus { outline: none; border-color: var(--accent); }
-  .edit-in.bad { border-color: #b5484e; }
+  .edit-in.bad { border-color: var(--bad); }
   .edit-in.small { width: 74px; text-align: center; }
   .edit-in.year { width: 70px; text-align: center; }
   .yt-state { font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .yt-state.ok { color: #6ee08a; }
-  .yt-state.bad { color: #f0a08f; }
+  .yt-state.ok { color: var(--good-ink); }
+  .yt-state.bad { color: var(--bad-ink); }
   .rm-song { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 7px; width: 30px; height: 32px; cursor: pointer; }
-  .rm-song:hover { border-color: #b5484e; color: #d9736f; }
+  .rm-song:hover { border-color: var(--bad); color: var(--bad-ink); }
 </style>
 </head>
 <body class="view-wheel host-mode">
@@ -901,12 +987,26 @@
 
 <div class="layout">
 
+  <!-- The rail: Host / Build, then tonight's steps in order (Host) or the planner + library (Build). games/night-host.js fills it. -->
+  <aside class="rail" id="rail" aria-label="Tonight's steps and tools">
+    <div class="mode-pill" id="modeSwitch" title="Host = run tonight's game. Build = make the boards, songs and sets ahead of time.">
+      <button data-mode="host">&#9654; Host</button><button data-mode="build">&#9998; Build</button>
+    </div>
+    <div class="rail-night" id="railNight"></div>
+    <nav id="viewSwitch" aria-label="Tools"></nav>
+    <div class="rail-foot">
+      <!-- the phone buzzers (any game can use them): status here; connect / test / Join QR in the popover -->
+      <button class="bz-pill" id="bzPill" type="button" title="Phone buzzers: connect, test, Join QR"><i class="bz-dot"></i><span id="bzPillTxt">Buzzers</span></button>
+      <a class="tv-open" id="openTvBtn" href="scores-board.html" target="kavaTV" title="Open the audience view (the TV screen) in its own tab, ready to cast">&#128250; Open the TV screen &#8599;</a>
+      <button class="rail-help" id="railHelp" type="button" title="The night step by step, and guided tutorials">&#128203; Run sheet &amp; help</button>
+    </div>
+  </aside>
+
   <header id="topBar">
     <!-- 1. What the room sees (global) -->
     <div class="hdr-row tv-row">
       <div class="tv-head">
-        <span class="hdr-lbl tv-lbl" title="What the TV in the room shows. Click to change it.">&#128250; On TV</span>
-        <a class="tv-open" id="openTvBtn" href="scores-board.html" target="kavaTV" title="Open the audience view (the TV screen) in its own tab, ready to cast">Open &#8599;</a>
+        <span class="hdr-lbl tv-lbl" title="What the TV in the room shows. Click to change it.">On TV</span>
       </div>
       <div id="tvBar" role="group" aria-label="What the TV shows">
         <!-- left to right in the order a night runs -->
@@ -914,27 +1014,27 @@
         <div class="tvcol" data-slot="start">
           <span class="tvcap">Start</span>
           <div class="tvgrp">
-            <button data-tv="title:soon" title="Before trivia starts, while people arrive">Starting Soon</button>
-            <button data-tv="title:night" title="Title screen for between rounds or breaks">Trivia Night</button>
+            <button data-tv="title:soon" title="Starting Soon: before trivia starts, while people arrive">Soon</button>
+            <button data-tv="title:night" title="Trivia Night title screen, for between rounds or breaks">Title</button>
             <button data-tv="qr:join" title="QR for teams to join on their phones and get a buzzer (works all night)">Join QR</button>
           </div>
         </div>
         <div class="tvcol" data-game="jeopardy">
           <span class="tvcap">Jeopardy</span>
           <div class="tvgrp">
-            <button data-tv="jeopardy" title="The Jeopardy board (clicking a question in Jeopardy &rarr; Play also puts it up)">Board</button>
+            <button data-tv="jeopardy" title="The Jeopardy board (clicking a question in Jeopardy also puts it up)">Jeopardy</button>
           </div>
         </div>
         <div class="tvcol" data-game="gamble">
           <span class="tvcap">Gamble</span>
           <div class="tvgrp">
-            <button data-tv="gamble" title="The gamble board: 3 categories (after Round 2, and again after Round 3)">Gamble board</button>
+            <button data-tv="gamble" title="The gamble board: 3 categories (after Round 2, and again after Round 3)">Gamble</button>
           </div>
         </div>
         <div class="tvcol" data-slot="scores">
           <span class="tvcap">Scores</span>
           <div class="tvgrp">
-            <button data-tv="leaderboard" class="on" title="Current standings — use any time">Leaderboard</button>
+            <button data-tv="leaderboard" class="on" title="The leaderboard: current standings — use any time">Scores</button>
             <button data-tv="wheel" title="The team wheel (spinning also puts it on the TV)">Wheel</button>
           </div>
         </div>
@@ -948,7 +1048,7 @@
           <span class="tvcap">Feud</span>
           <div class="tvgrp">
             <button data-tv="qr:survey" title="Step 1: QR for the Feud survey on phones">Survey QR</button>
-            <button data-tv="feud" title="Step 2: the Feud board (Load to TV in Feud &rarr; Play also puts it up)">Feud board</button>
+            <button data-tv="feud" title="Step 2: the Feud board (Load to TV in Feud &rarr; Play also puts it up)">Feud</button>
           </div>
         </div>
         <div class="tvcol" data-slot="finale">
@@ -959,6 +1059,7 @@
         </div>
       </div>
     </div>
+    <div class="bz-pop" id="bzPop" hidden><div class="bz-bar" data-bzbar></div></div>
     <div class="hdr-row" id="revealRow" hidden>
       <span class="hdr-lbl">Reveal</span>
       <button class="rv-btn rv-next" id="rvNext">Reveal last place</button>
@@ -966,35 +1067,21 @@
       <button class="rv-btn" id="rvAll" title="Flip every remaining team at once">Show all</button>
       <button class="rv-btn" id="rvRestart" title="Hide everyone again (picks up any score changes)">Start over</button>
     </div>
-    <!-- 2. Which tool this laptop is working in, and 3. that tool's own sections and options -->
-    <nav class="toolnav" aria-label="Tools on this laptop">
-      <div class="mode-pill" id="modeSwitch" title="Host = run tonight's game. Build = make the boards and songs ahead of time.">
-        <button data-mode="host">&#9654; Host</button><button data-mode="build">&#9998; Build</button>
-      </div>
-      <div id="viewSwitch">
-        <button data-view="jeopardy">Jeopardy</button>
-        <button data-view="music">Music</button>
-        <button data-view="feud">Feud</button>
-        <button data-view="prizes" class="build-only" title="The gachapon prize inventory">&#127873; Prizes</button>
-        <button data-view="wheel" class="on host-only">Wheel</button>
-      </div>
-    </nav>
+    <!-- 2. the open tool's own sections and options (the tools themselves are in the rail on the left) -->
     <div class="subbar" id="subbar">
       <div class="sub" data-for="jeopardy gamble" hidden>
+        <div class="setbar" id="jpSetBar"></div>
         <div class="seg build-only" id="jpTabs">
           <button class="jp-tab active dev-only" data-jtab="play">Play</button>
           <button class="jp-tab" data-jtab="edit">Edit questions</button>
-          <button class="jp-tab" data-jtab="lib">Saved boards</button>
+          <button class="jp-tab" data-jtab="lib" title="Every saved board, with search">All boards</button>
         </div>
-        <label class="sub-grp host-only jp-tonight" title="Made ahead of time in Build mode"><span id="jpTonightLbl">Tonight's board</span>
-          <select id="jpTonight"><option value="">Loading&hellip;</option></select></label>
-        <span class="jp-gamename build-only" id="jpGameName"></span>
       </div>
       <div class="sub" data-for="music" hidden>
+        <div class="setbar" id="musicSetBar"></div>
         <span class="music-on host-only" id="musicOn" title="Where the clips play. TV = the cast TV tab plays them (click the TV screen once per night so it can play sound).">Play on
             <span class="seg"><button data-on="tv">TV</button><button data-on="laptop">This laptop</button></span></span>
         <div class="sub-grp music-ctl build-only"><label title="How many seconds each clip plays">Clip <input type="number" id="clipLen" min="5" max="120"> sec</label><label title="Points for each correct title, artist or year">Each correct <input type="number" id="ptsEach" min="1" step="50"> pts</label></div>
-        <span class="sub-note build-only">Type the songs below &mdash; they save as you go. Switch to <b>Host</b> to play them.</span>
         <button class="mbtn dev-only" id="editSongsBtn">Edit songs</button>
         <span class="sub-end host-only"><button class="mbtn warn" id="newRoundBtn" title="Clear the checkmarks to run another music round">New round</button></span>
       </div>
@@ -1012,6 +1099,7 @@
       <div class="sub" data-for="wheel">
         <span class="sub-note">Spin to pick a team at random. Teams knocked off the wheel are skipped until you press <b>Restore wheel</b> on the right.</span>
       </div>
+      <button class="qhint" id="hintToggle" type="button" aria-pressed="false" title="Show or hide the how-to notes for this tool">?</button>
     </div>
   </header>
 
@@ -1030,10 +1118,9 @@
   <div class="stage gstage night-stage" id="nightStage" data-view="night" hidden></div>
 
   <div class="stage music-stage" id="musicStage" hidden>
-    <div class="music-lib" id="musicLib"></div>
     <div class="music-head">
       <div class="music-info">
-        <div class="music-legend host-only" id="musicLegend"></div>
+        <div class="music-legend host-only tool-hint" id="musicLegend"></div>
         <div class="now-playing host-only" id="nowPlaying"></div>
       </div>
       <div class="yt-box" id="ytBox"><div id="ytPlayer">YouTube player loads here</div></div>
@@ -1044,7 +1131,6 @@
 
   <!-- ================= JEOPARDY ================= -->
   <div class="stage" id="jeopStage" hidden>
-    <div class="bz-bar host-only" data-bzbar id="jpBuzzBar"></div>
 
     <section id="jpPlay">
       <div class="jp-catctl">
@@ -1062,11 +1148,8 @@
     </section>
 
     <section id="jpLib" hidden>
-      <div class="jl-now" id="jlNow"></div>
       <div class="jl-new">
-        <input type="text" id="jlNewName" maxlength="60" placeholder="New board name (e.g. Oct 16 &mdash; Halloween)">
-        <button class="mbtn primary" id="jlNewBtn">+ New blank board</button>
-        <input type="search" id="jlSearch" placeholder="Search saved boards" style="margin-left:auto">
+        <input type="search" id="jlSearch" placeholder="Search saved boards">
       </div>
       <div class="jl-list" id="jlList"></div>
     </section>
@@ -1083,11 +1166,10 @@
         <span class="hdr-lbl">Values</span>
         <input type="number" class="jp-val" data-r="0"><input type="number" class="jp-val" data-r="1"><input type="number" class="jp-val" data-r="2"><input type="number" class="jp-val" data-r="3"><input type="number" class="jp-val" data-r="4">
       </div>
-      <details class="jp-arrange" id="jpArrangeBox" open>
-        <summary>Arrange the board <span class="jp-hint">&mdash; drag a question onto another to swap them (point value / category); drag a category name to swap whole columns. Click one to edit it.</span></summary>
+      <div class="jp-arrange" id="jpArrangeBox">
+        <div class="jp-ahead">The board <span class="jp-hint">&mdash; click a category or question to edit it below. Drag a question onto another to swap them; drag a category name to swap whole columns.</span></div>
         <div class="jp-agrid" id="jpArrange"></div>
-      </details>
-      <div class="jp-cattabs" id="jpCatTabs"></div>
+      </div>
       <div class="jp-cated" id="jpCatEd"></div>
       <div class="jp-foot">
         <span class="jp-hint">Pick Text, Picture or Audio/Video for each clue and each answer. Paste a picture straight in (Ctrl+V / &#8984;V) or drag one on. Saves automatically.</span>
@@ -1201,7 +1283,6 @@
       </div>
       <div class="card" id="f_buzzCard">
         <h2>Buzzers <span class="hint" style="text-transform:none;letter-spacing:0;">&mdash; race to buzz: that team guesses until 4 guesses or 3 strikes</span></h2>
-        <div class="bz-bar" data-bzbar></div>
         <div id="f_buzzCtl" style="margin-top:10px;"></div>
       </div>
       <div class="card" id="f_playCard" style="display:none;">
@@ -1246,10 +1327,16 @@
       <button id="sortBtn" class="primary">Sort by points &#8595;</button>
       <button id="restoreBtn">Restore wheel</button>
       <button id="shuffleBtn">Shuffle</button>
-      <button id="resetScoresBtn">Reset scores</button>
       <button id="gachaBtn" class="gacha-btn" title="Gachapon prizes: how many are left, the last pull, and the prize list">&#127873; Prizes <span class="gl">&hellip;</span></button>
-      <button id="hideAllBtn" title="Start of the night: hides every Jeopardy category and question, covers the Feud answers, clears strikes, closes buzzers, stops music and puts Starting Soon on the TV. Teams and scores stay.">Reset for tonight (hide all)</button>
-      <button id="newNightBtn">New night (clear teams)</button>
+      <div class="ns-wrap">
+        <button id="nightMenuBtn" aria-haspopup="true" aria-expanded="false" title="Reset for tonight, reset scores or start a new night">&#8943; Night setup</button>
+        <div class="ns-menu" id="nightMenu" hidden role="menu">
+          <div class="ns-cap">Careful &mdash; these change the whole night</div>
+          <button id="hideAllBtn" class="ns-item" role="menuitem" title="Start of the night: hides every Jeopardy category and question, covers the Feud answers, clears strikes, closes buzzers, stops music and puts Starting Soon on the TV. Teams and scores stay."><b>Reset for tonight</b><small>Hide every board, Starting Soon on TV. Teams and scores stay.</small></button>
+          <button id="resetScoresBtn" class="ns-item" role="menuitem"><b>Reset scores</b><small>Every team back to 0. Teams stay.</small></button>
+          <button id="newNightBtn" class="ns-item" role="menuitem"><b>New night</b><small>Clear all teams for a fresh start.</small></button>
+        </div>
+      </div>
     </div>
     <div class="team-list" id="teamList"></div>
     <div class="side-foot">
@@ -1979,6 +2066,7 @@ document.getElementById("restoreBtn").onclick = () => {
 };
 
 document.getElementById("resetScoresBtn").onclick = () => {
+  if (!confirm("Reset every team's score to 0? Teams stay.")) return;
   teams.forEach(t => { t.score = 0; t.out = false; t.bid = 0; });
   music.marks = {}; music.applied = {}; feudCorrect = {};
   renderList(); drawWheel(); result.innerHTML = "";
@@ -2422,9 +2510,10 @@ const YT_ERRORS = {
 
 function setNowPlaying(html){ nowPlaying.innerHTML = html; }
 function idleMessage(){
-  if (musicOn === "tv") return `Press &#9654; to play a ${music.clip}-second clip <b>on the TV</b>. Press it again to stop early. (Click the TV screen once per night so it can play sound.)`;
+  // the how-to only shows with the "?" notes on
+  if (musicOn === "tv") return `<span class="tool-hint">Press &#9654; to play a ${music.clip}-second clip <b>on the TV</b>. Press it again to stop early. (Click the TV screen once per night so it can play sound.)</span>`;
   return ytReady
-    ? `Press &#9654; to play a ${music.clip}-second clip. Press it again to stop early.`
+    ? `<span class="tool-hint">Press &#9654; to play a ${music.clip}-second clip. Press it again to stop early.</span>`
     : "Loading the YouTube player&hellip;";
 }
 
@@ -2456,7 +2545,7 @@ function playSong(song){
   if (playing && playing.songId === song.id) { stopClip(); return; }
   const num = music.songs.indexOf(song) + 1;
   const yt = parseYouTube(song.yt);
-  if (!yt) { setNowPlaying(`<span class="err">Song ${num} has no YouTube link yet &mdash; use Edit songs.</span>`); return; }
+  if (!yt) { setNowPlaying(`<span class="err">Song ${num} has no YouTube link yet &mdash; add it in Build &rarr; Music.</span>`); return; }
   delete ytErrors[song.id];
   const start = Number(song.start) || 0;
   if (musicOn === "tv") {
@@ -2555,15 +2644,17 @@ function renderMusic(){
   music.songs.forEach((s, i) => {
     const isP = playing && playing.songId === s.id;
     const hasLink = !!parseYouTube(s.yt);
+    const blank = !s.title && !s.artist && !s.year;
     const warn = ytErrors[s.id] ? `<div class="warn">${escapeHtml(ytErrors[s.id])}</div>`
-               : !hasLink ? `<div class="warn">No YouTube link yet</div>` : "";
+               : !hasLink && !blank ? `<div class="warn">No YouTube link yet</div>` : "";
+    const ay = [s.artist ? `<b>${escapeHtml(s.artist)}</b>` : "", s.year ? escapeHtml(s.year) : ""].filter(Boolean).join(" &middot; ");
     h += `<tr class="${isP ? "is-playing" : ""}">
       <td class="song-num">${i + 1}</td>
       <td class="play-cell"><button class="play-btn${isP ? " playing" : ""}" data-play="${s.id}" ${hasLink ? "" : "disabled"}
           title="${isP ? "Stop" : "Play " + music.clip + " seconds from " + fmtClock(s.start)}">${isP ? "&#9632; " + music.clip : "&#9654;"}</button></td>
       <td class="answer">
-        <div class="t">${s.title ? escapeHtml(s.title) : `<span style="color:var(--muted)">&mdash;</span>`}</div>
-        <div class="ay"><b>${s.artist ? escapeHtml(s.artist) : "&mdash;"}</b> &middot; ${s.year ? escapeHtml(s.year) : "&mdash;"}</div>
+        ${blank ? `<div class="t" style="color:var(--muted)">Song ${i + 1}: ${hasLink ? "answers not written yet" : "no link yet"}</div>`
+          : `<div class="t">${s.title ? escapeHtml(s.title) : `<span style="color:var(--muted)">No title written</span>`}</div>${ay ? `<div class="ay">${ay}</div>` : ""}`}
         ${warn}
       </td>`;
     teams.forEach(t => {
@@ -2591,6 +2682,7 @@ function renderMusic(){
   }
   musicTable.innerHTML = h;
 
+  document.getElementById("musicLegend").classList.toggle("tool-hint", teams.length > 0);
   document.getElementById("musicLegend").innerHTML = teams.length
     ? `T = title &middot; A = artist &middot; Y = year &mdash; ${music.points.toLocaleString()} each, ${(music.points * 3).toLocaleString()} per song.`
     : `Add teams in the panel on the right to start scoring.`;
@@ -2619,7 +2711,7 @@ function renderSongEditor(){
   music.songs.forEach(s => showLinkState(s));
   musicFoot.innerHTML = `<button class="mbtn" id="addSongBtn">+ Add song</button>
     <button class="mbtn warn" id="clearSongsBtn">Clear all songs</button>
-    <span class="note">Clips play ${music.clip} seconds from the start time. Links with a time in them (like &amp;t=65) fill it in for you.</span>`;
+    <span class="note tool-hint">Clips play ${music.clip} seconds from the start time. Links with a time in them (like &amp;t=65) fill it in for you.</span>`;
   document.getElementById("addSongBtn").onclick = () => { music.songs.push(blankSong()); renderMusic(); saveState(); };
   document.getElementById("clearSongsBtn").onclick = () => {
     if (!confirm("Clear every song's link and answers? (Checkmarks for this round are cleared too.)")) return;
@@ -3089,7 +3181,7 @@ wheel.onclick = spin;
         ${prizeQ() ? prizeRowHTML(t) : ""}
         <div class="bz-note">Press <b>Done</b> to go back to the board.</div></div>`;
     } else if (!B || !B.isOn()) {
-      h = `<div class="bz-note">Phone buzzers aren't connected (Buzzers bar at the top). Use Show answer and add points by hand below.</div>`;
+      h = `<div class="bz-note">Phone buzzers aren't connected (<b>Buzzers</b>, bottom left). Use Show answer and add points by hand below.</div>`;
     } else if (B.state.test) {
       h = `<div class="bz-box"><div class="bz-head"><span class="bz-state open">Testing</span><span class="bz-note">Press <b>Done testing</b> in the Buzzers bar to use the buzzers for this clue.</span></div></div>`;
     } else {
@@ -3190,7 +3282,6 @@ wheel.onclick = spin;
       <label class="jp-switch jp-prize" title="When this one's answered correctly, the TV puts up a Prize screen"><input type="checkbox" data-f="prize" data-c="${c}" data-r="${r}" ${q.prize ? "checked" : ""}><i></i> &#127873; Prize</label></div>`;
     return `<div class="jp-qcard">${tag}<div class="jp-sides">${sideEditor(q.clue, c, r, "clue")}${sideEditor(q.resp, c, r, "resp")}</div></div>`;
   }
-  const catCount = cat => cat.qs.filter(q => filled(q.clue)).length;
   function renderEdit(){
     const B = board(editBoard), G = B.kind === "gamble";
     if (document.activeElement !== $("jpName")) $("jpName").value = B.name;
@@ -3200,7 +3291,6 @@ wheel.onclick = spin;
     $("jpAutoOpen").checked = !!jq.buzz.auto;
     $("jpValues").hidden = G;
     if (!G) document.querySelectorAll(".jp-val").forEach(inp => { if (document.activeElement !== inp) inp.value = B.values[+inp.dataset.r]; });
-    $("jpCatTabs").hidden = G;
     renderArrange(B);
     if (G) {
       $("jpCatEd").innerHTML = `<div class="jp-note">3 categories, one question each, for the whole night. At the midpoint gamble a team picks one; it stays greyed out, so the final gamble picks from the other two.</div>` +
@@ -3209,8 +3299,6 @@ wheel.onclick = spin;
           ${qCard(B, c, 0)}</div>`).join("");
       return;
     }
-    $("jpCatTabs").innerHTML = B.cats.map((c, i) =>
-      `<button class="jp-cattab ${i === editCat ? "active" : ""}" data-ct="${i}">${i + 1} &middot; ${esc(c.name || "Category")} <span class="cnt">${catCount(c)}/5</span></button>`).join("");
     const C = B.cats[editCat];
     $("jpCatEd").innerHTML = `<input class="catname" data-f="cat" data-c="${editCat}" value="${escA(C.name)}" placeholder="Category ${editCat + 1} name" maxlength="60">` +
       C.qs.map((_, r) => qCard(B, editCat, r)).join("");
@@ -3274,9 +3362,7 @@ wheel.onclick = spin;
     });
   })();
   function refreshTab(){
-    const B = board(editBoard); renderArrange(B); if (B.kind === "gamble") return;
-    const c = B.cats[editCat], el = document.querySelector(`.jp-cattab[data-ct="${editCat}"]`);
-    if (el) el.innerHTML = `${editCat + 1} &middot; ${esc(c.name || "Category")} <span class="cnt">${catCount(c)}/5</span>`;
+    renderArrange(board(editBoard));
   }
   const sideAt = el => board(editBoard).cats[+el.dataset.c].qs[+el.dataset.r][el.dataset.s];
   const errAt = (el, msg) => { const e = document.querySelector(`[data-err="${el.dataset.c}-${el.dataset.r}-${el.dataset.s}"]`); if (e) e.textContent = msg; };
@@ -3333,7 +3419,6 @@ wheel.onclick = spin;
     } catch(e) { errAt(el, "Couldn't upload that picture: " + e.message); }
   }
 
-  $("jpCatTabs").onclick = e => { const b = e.target.closest("[data-ct]"); if (!b) return; editCat = +b.dataset.ct; renderEdit(); };
   $("jpName").oninput = () => { board(editBoard).name = $("jpName").value || blankJBoard(editBoard).name; saveState(); };
   $("jpName").onchange = () => renderJeopardy();
   $("jpLockout").onchange = () => {
@@ -3446,24 +3531,19 @@ wheel.onclick = spin;
     renderTonight();
     if (window.NightPlan) NightPlan.libsChanged();
   }
-  // Host mode: "Tonight's board / set" picker (made in Build mode)
-  function renderTonight(){
-    const sel = $("jpTonight"); if (!sel || document.activeElement === sel) return;
-    const k = kindNow(), KK = KINDS[k], lib = libs[k];
-    const lbl = $("jpTonightLbl"); if (lbl) lbl.textContent = k === "gamble" ? "Tonight's gamble set" : "Tonight's board";
-    if (!lib) { if (!libLoading[k]) fetchLib(k); return; }
-    const c = KK.cur(), cur = c ? c.id : "";
-    const opts = (cur ? "" : `<option value="">${esc(lib.length ? "Pick tonight's " + KK.noun + "…" : "No saved " + KK.nouns + " yet — make one in Build")}</option>`) +
-      (cur && !lib.some(e => e.id === cur) ? `<option value="${escA(cur)}">${esc(c.name)}</option>` : "") +
-      lib.map(e => `<option value="${escA(e.id)}" ${e.id === cur ? "selected" : ""}>${esc(e.name)}${e.lastPlayed ? " · played " + fmtDay(e.lastPlayed) : ""}</option>`).join("");
-    if (sel.dataset.sig !== k + opts) { sel.dataset.sig = k + opts; sel.innerHTML = opts; }
-    sel.value = cur;
-  }
-  $("jpTonight").addEventListener("change", async e => {
-    const k = kindNow(), c = KINDS[k].cur(), id = e.target.value; if (!id || (c && id === c.id)) return;
-    await loadBoard(id, k);
-    e.target.dataset.sig = ""; e.target.blur(); renderTonight();   // cancelled: back to the loaded one
+  // the shared set bar (set-bar.js): pick / save / new / rename / duplicate / delete — Build — or tonight's pick — Host
+  const jpBar = SetBar.mount($("jpSetBar"), {
+    get noun(){ return K().noun; }, get nouns(){ return K().nouns; }, get example(){ return K().example; },
+    get hostLabel(){ return kindNow() === "gamble" ? "Tonight's gamble set" : "Tonight's board"; },
+    list: () => libs[kindNow()], refresh: () => { const k = kindNow(); if (!libLoading[k]) fetchLib(k); },
+    cur: () => K().cur(),
+    detail: e => kindNow() === "gamble" ? `${e.clues || 0} of 3 categories` : `${e.clues || 0} of 25 clues`,
+    suggest: () => (jq.boards[K().bid] || {}).name || "",
+    load: id => loadBoard(id), saveAs: name => saveCurrent(name), newBlank: name => newBoard(name),
+    rename: name => renameCurrent(name), duplicate: name => duplicateCurrent(name),
+    remove: () => { const c = K().cur(); return c ? deleteBoard(c.id, true) : null; }
   });
+  function renderTonight(){ jpBar.render(); }
   // autosave: every couple of seconds, if a loaded board/set changed, save it back to its library
   async function libAutosave(k){
     const KK = KINDS[k], c = KK.cur();
@@ -3527,14 +3607,13 @@ wheel.onclick = spin;
   async function newBoard(name){
     const k = kindNow(), KK = KINDS[k];
     name = String(name || "").trim();
-    if (!name) { toast("Type a name for the new " + KK.noun); $("jlNewName").focus(); return; }
+    if (!name) return;
     await flushLib(k);
     if (!KK.cur() && !confirm(`The ${KK.noun} that's loaded now isn't saved to the library. Start a new one anyway? (Save it first if you want to keep it.)`)) return;
     const blank = blankJBoard(KK.bid);
     const d = await KK.save(null, name, blank).catch(() => ({}));
     if (!d.ok) { toast(d.error || "Couldn't create it"); return; }
     useBoard(k, d.entry.id, d.entry.name, blank);
-    $("jlNewName").value = "";
     fetchLib(k); tab = "edit"; renderJeopardy(); toast("New " + KK.noun + " ✓ — fill it in");
   }
   async function duplicateBoard(id){
@@ -3546,10 +3625,19 @@ wheel.onclick = spin;
     if (!s2.ok) { toast(s2.error || "Couldn't copy"); return; }
     toast("Copied ✓"); fetchLib(k);
   }
-  async function deleteBoard(id){
+  // a copy of the loaded board/set under a new name, and switch to the copy
+  async function duplicateCurrent(name){
+    const k = kindNow(), KK = KINDS[k];
+    await flushLib(k);
+    const d = await KK.save(null, name, jq.boards[KK.bid]).catch(() => ({}));
+    if (!d.ok) { toast(d.error || "Couldn't copy"); return; }
+    KK.setCur({ id: d.entry.id, name: d.entry.name }); baseline[k] = boardJSON(k); saveState();
+    toast("Copied ✓ — now editing the copy"); fetchLib(k); renderJeopardy();
+  }
+  async function deleteBoard(id, asked){
     const k = kindNow(), KK = KINDS[k], e = libs[k] && libs[k].find(x => x.id === id); if (!e) return;
     const c = KK.cur(), loaded = c && c.id === id;
-    if (!confirm(`Delete "${e.name}" from the library? This can't be undone.` + (loaded ? "\n\nIt's loaded right now: it stays on screen, but stops saving to the library." : ""))) return;
+    if (!asked && !confirm(`Delete "${e.name}" from the library? This can't be undone.` + (loaded ? "\n\nIt's loaded right now: it stays on screen, but stops saving to the library." : ""))) return;
     const d = await KK.del(id).catch(() => ({}));
     if (!d.ok) { toast("Couldn't delete"); return; }
     if (loaded) { KK.setCur(null); saveState(); }
@@ -3572,24 +3660,8 @@ wheel.onclick = spin;
     KK.played(c.id).then(d => { if (d.ok) fetchLib(k); }).catch(() => {});
   }
   function renderLib(){
-    const KK = K(), c = KK.cur(), now = $("jlNow");
-    const tabBtn = document.querySelector('#jpTabs [data-jtab="lib"]'); if (tabBtn) tabBtn.textContent = "Saved " + KK.nouns;
-    $("jlNewName").placeholder = `New ${KK.noun} name (e.g. ${KK.example})`;
-    $("jlNewBtn").textContent = "+ New blank " + KK.noun;
+    const KK = K();
     $("jlSearch").placeholder = "Search saved " + KK.nouns;
-    if (c) {
-      now.className = "jl-now";
-      if (document.activeElement && document.activeElement.id === "jlRename") return renderLibList();
-      now.innerHTML = `<span class="lbl">Loaded now</span>
-        <input type="text" id="jlRename" maxlength="60" value="${escA(c.name)}" title="Rename it">
-        <span class="hint">Edits in <b>Edit questions</b> save to this ${KK.noun} automatically. Play progress isn't saved into it.</span>`;
-    } else {
-      now.className = "jl-now unsaved";
-      if (document.activeElement && document.activeElement.id === "jlSaveName") return renderLibList();
-      now.innerHTML = `<span class="lbl">Loaded now</span><b>This ${KK.noun} isn't saved to the library yet.</b>
-        <input type="text" id="jlSaveName" maxlength="60" placeholder="Name it (e.g. ${escA(KK.example)})">
-        <button class="mbtn primary" id="jlSaveBtn">Save it to the library</button>`;
-    }
     renderLibList();
   }
   function renderLibList(){
@@ -3597,7 +3669,7 @@ wheel.onclick = spin;
     if (!lib) { el.innerHTML = `<div class="jl-empty">Loading saved ${KK.nouns}&hellip;</div>`; if (!libLoading[k]) fetchLib(k); return; }
     const q = ($("jlSearch").value || "").trim().toLowerCase();
     const rows = lib.filter(e => !q || [e.name].concat(e.cats || []).join(" ").toLowerCase().includes(q));
-    if (!lib.length) { el.innerHTML = `<div class="jl-empty">No saved ${KK.nouns} yet. Save the one that's loaded, or start a new blank ${KK.noun} above.</div>`; return; }
+    if (!lib.length) { el.innerHTML = `<div class="jl-empty">No saved ${KK.nouns} yet. Save the one that's loaded, or press <b>+ New</b> above.</div>`; return; }
     if (!rows.length) { el.innerHTML = `<div class="jl-empty">No saved ${KK.nouns} match &ldquo;${esc(q)}&rdquo;.</div>`; return; }
     const c = KK.cur();
     el.innerHTML = rows.map(e => {
@@ -3622,20 +3694,13 @@ wheel.onclick = spin;
     else if (b.dataset.jl === "dup") duplicateBoard(id);
     else if (b.dataset.jl === "del") deleteBoard(id);
   };
-  $("jlNow").addEventListener("click", e => { if (e.target.id === "jlSaveBtn") saveCurrent($("jlSaveName").value); });
-  $("jlNow").addEventListener("keydown", e => {
-    if (e.key !== "Enter") return;
-    if (e.target.id === "jlSaveName") saveCurrent(e.target.value);
-    if (e.target.id === "jlRename") e.target.blur();
-  });
-  $("jlNow").addEventListener("change", e => { if (e.target.id === "jlRename") renameCurrent(e.target.value); });
-  $("jlNewBtn").onclick = () => newBoard($("jlNewName").value);
-  $("jlNewName").onkeydown = e => { if (e.key === "Enter") newBoard($("jlNewName").value); };
   $("jlSearch").oninput = renderLibList;
   // for the night planner: the saved boards/sets, the loaded one, and loading tonight's pick
   window.JLib = {
     list: k => libs[k], refresh: k => fetchLib(k), current: k => KINDS[k].cur(),
     load: (k, id, opts) => loadBoard(id, k, opts),
+    render: () => jpBar.render(),
+    editTab: () => { tab = "edit"; },
     playing: k => { const bid = KINDS[k].bid; return (jp.used[bid] || []).some(Boolean) || (jp.board === bid && (jp.cats > 0 || !!jp.cell)); }
   };
 
@@ -3683,16 +3748,11 @@ wheel.onclick = spin;
     if (!jeopMode) return;
     document.querySelectorAll("#jpTabs .jp-tab").forEach(b => b.classList.toggle("active", b.dataset.jtab === tab));
     $("jpPlay").hidden = tab !== "play"; $("jpEdit").hidden = tab !== "edit"; $("jpLib").hidden = tab !== "lib";
-    $("jpBuzzBar").style.display = tab === "lib" ? "none" : "";
     // the laptop follows the board in play: Gamble tab for the gamble board, Jeopardy tab for Round 1
     const KK = K();
     if (tab === "play" && jp.board !== KK.bid) { setView(jIsGamble(jp.board) ? "gamble" : "jeopardy"); return; }
     editBoard = KK.bid;
-    const lt = document.querySelector('#jpTabs [data-jtab="lib"]'); if (lt) lt.textContent = "Saved " + KK.nouns;
-    const gn = $("jpGameName"), c = KK.cur();
-    gn.classList.toggle("unsaved", !c);
-    gn.innerHTML = c ? `${KK.Noun}: <b>${esc(c.name)}</b>` : `<b>Not saved to the library</b>`;
-    gn.title = c ? `Edits save to this saved ${KK.noun} automatically` : `Open Saved ${KK.nouns} to save it`;
+    const lt = document.querySelector('#jpTabs [data-jtab="lib"]'); if (lt) lt.textContent = "All " + KK.nouns;
     renderTonight();
     if (tab === "lib") { renderLib(); return; }
     if (tab === "play") renderPlay(); else renderEdit();
@@ -4213,6 +4273,25 @@ window.scoresReady = (async () => {
   drawWheel();
   updateRestoreBtn();
   renderAudit();
+})();
+</script>
+<script>
+(function () {
+  // the "?" in the tool bar: how-to notes on or off (remembered on this laptop)
+  const q = document.getElementById("hintToggle");
+  const setQ = on => { document.body.classList.toggle("show-hints", on); q.setAttribute("aria-pressed", on ? "true" : "false"); try { localStorage.setItem("kavaHints", on ? "1" : ""); } catch (e) {} };
+  let on0 = false; try { on0 = localStorage.getItem("kavaHints") === "1"; } catch (e) {}
+  setQ(on0);
+  q.addEventListener("click", () => setQ(!document.body.classList.contains("show-hints")));
+})();
+(function () {
+  const btn = document.getElementById("nightMenuBtn"), menu = document.getElementById("nightMenu");
+  if (!btn || !menu) return;
+  const set = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden); });
+  menu.addEventListener("click", (e) => { if (e.target.closest(".ns-item")) set(false); });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".ns-wrap")) set(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) set(false); });
 })();
 </script>
 </body>

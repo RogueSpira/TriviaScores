@@ -17,6 +17,7 @@ trivia-scores/
 ├── host-help.js                   ← Host / Build modes, run sheet, tutorials
 ├── gacha-host.js                  ← gachapon prize machine (inventory, free / bought pulls)
 ├── music-lib.js                   ← saved song sets for the Music round
+├── set-bar.js                     ← the one "saved set" bar every game uses (pick / save / new / rename / duplicate / delete)
 ├── games/registry.js              ← the list of games a night can use (add new games here)
 ├── games/night-host.js            ← night planner + Host mode following tonight's plan + the toolkit games use
 ├── games/super-gamble.js          ← Super Gamble
@@ -90,11 +91,11 @@ When a team's turn ends (4 guesses or 3 strikes), that team is locked out for th
 **Next race** their phone shows "Locked" and only the other teams can buzz. The laptop and phone remote list who
 has already had their turn. Loading the next question (or Clear board / Reset for tonight) unlocks everyone.
 
-## Reset for tonight (team panel toolbar)
-**Reset for tonight (hide all)** — for the start of the night. After a confirm it: puts both Jeopardy boards
+## Reset for tonight (team panel → ⋯ Night setup)
+**Reset for tonight** — for the start of the night. After a confirm it: puts both Jeopardy boards
 back to hidden categories and unused questions (nothing open), covers every answer on the loaded Feud board and
 clears strikes / any turn, closes the buzzers, stops music, and puts **Starting Soon** on the TV.
-Teams and scores stay (that's what **New night (clear teams)** is for). Questions, saved boards and Feud
+Teams and scores stay (that's what **New night** is for). Questions, saved boards and Feud
 surveys aren't deleted.
 
 ## Team panel
@@ -442,11 +443,13 @@ at the top of `games/registry.js`. `games/super-gamble.js` is a complete example
 and on nights it's planned it gets a tool tab, an On TV button, a phone-remote tab, run-sheet steps and a tutorial.
 - A game can define: `open(el, api)` (its laptop area, Host and Build), `tv.render(box, data, H)` + `tv.css` (the TV),
   `showOnTV(api)`, `remote.view(api)` / `remote.run(fn, args, api)` (phone remote), `sheet` (run-sheet steps), `tour`,
-  `reset(api)` (Reset for tonight), `library: true` + `libraryNoun` (saved sets picked per night).
+  `reset(api)` (Reset for tonight), `library: true` + `libraryNoun` (saved sets picked per night),
+  `readiness(entry)` → `{ text, full, zero }` (the "how finished" line under its picker in the planner).
 - The toolkit (`api`): `teams()`, `addPoints(teamId, points, note)`, `tv.show / tv.update / tv.isShowing`,
   `data.load / data.save`, `lib.list / get / save / del / rename / played`, `pick()`, `buzz()` (phone buzzers, incl.
   `wagerAsk / wagerLock / wagerClear / bidFor` for bets on phones), `onBuzz(fn)`, `gacha(team, answer, cat, value)`,
-  `toast(msg)`, `esc(text)`, `mode()`. Nothing to add on the server: `gdata`, `glib_*` and `gplay` cover any game.
+  `toast(msg)`, `esc(text)`, `mode()`, `setBar(adapter)` (the shared saved-set bar in the game's tool bar — see
+  set-bar.js), `takeEdit()` (the planner's **Edit** asked to open this saved set). Nothing to add on the server: `gdata`, `glib_*` and `gplay` cover any game.
 
 ### 💰 Super Gamble — games/super-gamble.js
 Multiple choice with a bet, ~10 questions a round.
@@ -479,3 +482,43 @@ Removed things that no longer did anything: "Take prize screen off TV", the old 
 Gachapon, the Bids on/off toggle, the Jeopardy/Gambling board switch (now tool tabs), the Quick Questions example game,
 and a few unused exports. The repo also has an old copy of the whole tool in a `scores/` folder; the site doesn't use
 it. Delete that folder (and `games/example.js`, if you uploaded it) in GitHub if you don't want them.
+
+## Laptop redesign (Dec 4)
+**Two looks.** Host mode is dark charcoal + orange (for the room); Build mode is white + teal (for making things).
+All colours are theme variables at the top of scores-host.html (`:root` = Host, `body.build-mode` = Build).
+
+**The rail (left).** Replaces the tool tabs and the Tonight chip.
+- Host: tonight's date (**Change the plan** jumps to the planner), then **Tonight's rounds** in order — 1, 2, Midpoint
+  gamble, 3, Final gamble — each with what's loaded, then **Tools** (Wheel). Click a step to open it.
+- Build: **Plan → Nights**, the **Library** (Jeopardy boards, Gamble sets, Music song sets, Feud, Super Gamble question
+  sets) and **Prizes → Prize inventory**.
+- At the bottom: **Buzzers** (connection + teams online; click it for connect / Join QR / test), **Open the TV screen**,
+  and **Run sheet & help** (the old slide-out tab).
+
+**On TV strip.** One compact line: round numbers instead of words, Soon / Title / Join QR, Scores / Wheel, Reveal.
+Fits at 1280, 1366 and 1440 wide. Hidden in Build (except Feud, which works the same in both modes).
+
+**⋯ Night setup** (team panel). Reset for tonight, Reset scores (now asks first) and New night moved into this menu,
+in red, away from Sort / Shuffle. The Prizes button is the same style as the rest of the toolbar.
+
+**One saved-set bar for every game** (set-bar.js), always at the top of the tool:
+- Build: `[Board ▾]  ✓ Saved · edits save automatically   + New  Rename  Duplicate  Delete` — or, when the thing on
+  screen isn't saved yet, `● Not saved to the library  [name it]  Save to the library`. Jeopardy, Gamble, Music and
+  Super Gamble all use it (and any new game, through `api.setBar`). Jeopardy's list of every board is **All boards**.
+- Host: just `Tonight's board ▾` / `Tonight's songs ▾` / `Tonight's set ▾`.
+
+**One button system.** Primary (filled), plain, quiet, and destructive (red text, red on hover) — Feud's buttons now
+use the same shapes as everything else.
+
+**How-to notes behind "?".** The explanation lines in each tool bar and around the editors are hidden; the **?** at
+the right of the tool bar shows them (remembered on that laptop).
+
+**Night planner.** Under each pick: how finished it is ("18 of 25 clues written", "2 of 3 categories written",
+"6 songs with links", "10 questions ready"), plus **Edit** (opens that saved set in its editor) and **+ New** (opens
+the editor and starts a new one).
+
+**Jeopardy editor.** The board grid is the navigator: click a category or question to edit it. The duplicate
+category tabs are gone.
+
+**Music.** Empty rows read "Song 3: no link yet" (or "answers not written yet") instead of dashes; the legend and
+"Press ▶" lines are behind **?**.

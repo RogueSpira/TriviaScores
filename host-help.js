@@ -37,6 +37,8 @@
     box-shadow: 4px 0 14px rgba(0,0,0,.35); }
   .rs-tab:hover { background: var(--here); color: var(--on-here); }
   body.build-mode:not(.view-feud) .rs-tab { display: none; }
+  /* the rail's "Run sheet & help" button opens the drawer now (the edge tab stays for older layouts) */
+  #rail ~ .rs-tab, body:has(#rail) .rs-tab { display: none !important; }
   .rs-tours { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
   .rs-tours button { display: inline-flex; align-items: center; gap: 7px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 999px;
     padding: 6px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -68,7 +70,7 @@
     border-radius: 12px; padding: 14px 16px 12px; box-shadow: 0 14px 40px rgba(0,0,0,.55); transition: top .25s ease, left .25s ease; }
   .tour-card .tour-step { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--here); }
   .tour-card h3 { margin: 4px 0 6px; font-size: 17px; }
-  .tour-card p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: #d7e6e9; }
+  .tour-card p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--ink); opacity: .9; }
   .tour-card p b { color: var(--ink); }
   .tour-btns { display: flex; align-items: center; gap: 8px; }
   .tour-btns span { flex: 1; }
@@ -125,15 +127,16 @@
   const TOURS = {
     start: { name: "Getting set up", steps: [
       [N, "Welcome", "This laptop runs the night. The <b>TV</b> shows the audience screen, and players' <b>phones</b> are the buzzers. This tour points at each part. Use <b>Next</b> and <b>Back</b> &mdash; you can also click things as you go."],
-      ["#openTvBtn", "The TV screen", "<b>Or use the bookmark on the TV</b>: the audience screen is bookmarked in the smart TV's browser &mdash; open it there (it runs smoothest that way).<br><br>Or press <b>Open &#8599;</b> here and cast that tab to the TV (Chrome menu &rarr; Cast &rarr; Cast tab).<br><br>Either way, click once on the TV screen so it's allowed to play sound."],
+      ["#openTvBtn", "The TV screen", "<b>Use the bookmark on the TV</b>: the audience screen is bookmarked in the smart TV's browser &mdash; open it there (it runs smoothest that way).<br><br>Or press <b>Open the TV screen</b> here (bottom left) and cast that tab. Then click once on the TV screen so it can play sound."],
       ["#tvBar", "What's on the TV", "These buttons decide what the room sees, in the order a night runs. The lit button is what's on the TV right now. Hover over any button for a hint."],
-      ["#viewSwitch", "Your tools", "What <b>this laptop</b> is working on. Changing tools here never changes the TV."],
-      ["#modeSwitch", "Host and Build", "<b>Host</b> is for running tonight. <b>Build</b> is for making Jeopardy boards and music rounds ahead of time &mdash; it hides the TV and scoreboard so it's just the editor. (Feud works the same in both.)"],
-      ["#hideAllBtn", "Reset for tonight", "Start of the night: hides every Jeopardy category and Feud answer, closes the buzzers and puts <b>Starting Soon</b> on the TV. Teams and scores stay."],
+      ["#viewSwitch", "Tonight, step by step", "The rail lists tonight's rounds in order (from the night plan): 1, 2, the midpoint <b>G</b>amble, 3, the final gamble, then the Wheel. Click a step to open its tool. Changing tools here never changes the TV."],
+      ["#bzPill", "Phone buzzers", "Shows whether the phone buzzers are connected and how many teams are online. Click it to connect (host PIN), put the <b>Join QR</b> up or test every buzzer."],
+      ["#modeSwitch", "Host and Build", "<b>Host</b> is for running tonight. <b>Build</b> is for making boards, song sets and question sets ahead of time and planning nights &mdash; it hides the TV strip and scoreboard so it's just the editor. (Feud works the same in both.)"],
+      ["#nightMenuBtn", "Reset for tonight", "<b>Night setup &rarr; Reset for tonight</b> at the start of the night: hides every Jeopardy category and Feud answer, closes the buzzers and puts <b>Starting Soon</b> on the TV. Teams and scores stay."],
       ['#tvBar [data-tv="qr:join"]', "Teams join on their phones", "Put <b>Join QR</b> on the TV. Teams scan it, type a team name, and show up on the right by themselves &mdash; their phone is their buzzer."],
       ["#teamList", "Teams and scores", "Every team's score. Type an amount and press <b>+</b> or <b>&minus;</b>, or use +250 / +500 / +1,000. Points from Jeopardy, Music and Feud land here on their own."],
       ["#historyBtn", "Fix a mistake", "<b>History</b> lists every score change, and you can undo any of them."],
-      ["#runSheetTab", "Run sheet", "The whole night as a checklist, with a button that does each step, plus these tours. It slides out from the left edge any time you're not sure what's next."]
+      ["#railHelp", "Run sheet", "The whole night as a checklist, with a button that does each step, plus these tours. Open it any time you're not sure what's next."]
     ]},
     jeopardy: { name: "Jeopardy", steps: [
       ["#jpTonight", "Tonight's board", "Pick tonight's board from the boards made ahead of time.", () => go.view("jeopardy")],
@@ -172,7 +175,7 @@
       ["#tvBar [data-tv=leaderboard]", "Leaderboard", "Shows the standings on the TV any time."],
       ["#tvBar [data-tv=reveal]", "The big reveal", "End of the night: every team starts hidden. Press <b>Reveal last place</b> again and again to count up to 1st."],
       ["#teamList .pz-btn", "Prize pulls", "<b>&#127873; Free</b> on a team gives it a random prize from the inventory; <b>&#127873; &minus;500</b> sells one for points. Either way the TV plays the pull."],
-      ["#newNightBtn", "Next week", "<b>New night</b> clears all teams for a fresh start. <b>Reset for tonight</b> only hides the boards and keeps the teams."]
+      ["#nightMenuBtn", "Next week", "<b>Night setup &rarr; New night</b> clears all teams for a fresh start. <b>Reset for tonight</b> only hides the boards and keeps the teams."]
     ]}
   };
 

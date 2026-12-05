@@ -7,7 +7,6 @@
 (function () {
   const API = "/.netlify/functions/scores";
   const $ = id => document.getElementById(id);
-  const esc = s => { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
   const say = m => { if (typeof toast === "function") toast(m); };
   const call = async (action, body) => {
     const r = await fetch(API + "?action=" + action, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -17,8 +16,6 @@
   const content = () => ({ clip: music.clip, points: music.points, songs: music.songs });
   const ready = () => music.songs.filter(s => s.yt && s.yt.trim()).length;
   const summary = () => music.songs.map(s => [s.title, s.artist].filter(Boolean).join(" — ")).filter(Boolean).slice(0, 3).join(" · ").slice(0, 280);
-  const isBuild = () => document.body.classList.contains("build-mode");
-  const fmtDay = t => t ? new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
 
   async function refresh(){
     loading = true;
@@ -73,54 +70,23 @@
   async function flush(){ saving = false; await autosave(); }
   setInterval(autosave, 2000);
 
-  function options(){
-    const cur = music.set ? music.set.id : "";
-    return (cur ? "" : `<option value="">${lib && lib.length ? "Pick a song set…" : "No saved song sets yet"}</option>`) +
-      (cur && lib && !lib.some(e => e.id === cur) ? `<option value="${esc(cur)}" selected>${esc(music.set.name)}</option>` : "") +
-      (lib || []).map(e => `<option value="${esc(e.id)}" ${e.id === cur ? "selected" : ""}>${esc(e.name)} (${e.count || 0} songs)${e.lastPlayed ? " · played " + fmtDay(e.lastPlayed) : ""}</option>`).join("");
-  }
-  function render(){
-    const el = $("musicLib"); if (!el) return;
-    if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
-    if (!lib && !loading) refresh();
-    if (!isBuild()) {
-      el.innerHTML = `<label class="ml-pick">Tonight's songs <select data-ml="load">${options()}</select></label>`;
-      return;
-    }
-    el.innerHTML = music.set
-      ? `<div class="ml-row"><label class="ml-pick">Song set <select data-ml="load">${options()}</select></label>
-          <label class="ml-pick">Name <input data-ml="name" value="${esc(music.set.name)}" maxlength="60"></label>
-          <span class="ml-note">Edits save to this set automatically.</span></div>
-        <div class="ml-row"><input data-ml="newname" maxlength="60" placeholder="New set name (e.g. December 18 — 90s hits)">
-          <button class="mbtn" data-ml="new">+ New blank set</button><button class="mbtn" data-ml="dup">Duplicate this set</button><button class="mbtn warn" data-ml="del">Delete this set</button></div>`
-      : `<div class="ml-row"><label class="ml-pick">Load a saved set <select data-ml="load">${options()}</select></label></div>
-        <div class="ml-row"><b>These songs aren't saved to the library yet.</b>
-          <input data-ml="newname" maxlength="60" placeholder="Name them (e.g. December 18 — 90s hits)">
-          <button class="mbtn primary" data-ml="saveas">Save to the library</button><button class="mbtn" data-ml="new">or start a new blank set</button></div>`;
-  }
+  // the shared set bar (set-bar.js) in the Music tool bar
+  let bar = null;
+  function render(){ if (bar) bar.render(); }
   function wire(){
-    const el = $("musicLib"); if (!el) return;
-    el.addEventListener("change", async e => {
-      const k = e.target.dataset.ml;
-      if (k === "load") { const id = e.target.value; e.target.blur(); if (id && (!music.set || id !== music.set.id)) await load(id); render(); }
-      if (k === "name" && music.set) {
-        const n = e.target.value.trim(); if (!n || n === music.set.name) return;
-        const d = await call("glib_rename", { game: "music", id: music.set.id, name: n }).catch(() => ({}));
+    const el = $("musicSetBar"); if (!el || !window.SetBar) return;
+    bar = SetBar.mount(el, {
+      noun: "song set", nouns: "song sets", example: "December 18 — 90s hits", hostLabel: "Tonight's songs",
+      list: () => lib, refresh: () => { if (!loading) refresh(); }, cur: () => music.set || null,
+      detail: e => (e.count || 0) + " songs",
+      hasContent: () => music.songs.some(s => s.yt || s.title),
+      load: id => load(id), saveAs: name => saveNew(name, true), newBlank: name => saveNew(name, false),
+      duplicate: async name => { await flush(); await saveNew(name, true); },
+      rename: async name => {
+        const d = await call("glib_rename", { game: "music", id: music.set.id, name }).catch(() => ({}));
         if (d.ok) { music.set.name = d.entry.name; saveState(); refresh(); }
-      }
-    });
-    el.addEventListener("click", async e => {
-      const b = e.target.closest("[data-ml]"); if (!b || b.tagName !== "BUTTON") return;
-      const k = b.dataset.ml, nm = (el.querySelector('[data-ml="newname"]') || {}).value || "";
-      if (k === "saveas") saveNew(nm, true);
-      if (k === "new") {
-        if (!music.set && music.songs.some(s => s.yt || s.title) && !confirm("These songs aren't saved. Start a new blank set anyway?")) return;
-        saveNew(nm, false);
-      }
-      if (k === "dup") { await flush(); saveNew(nm.trim() || (music.set.name + " (copy)").slice(0, 60), true); }
-      if (k === "del" && music.set && confirm(`Delete "${music.set.name}" from the library? The songs stay on screen, unsaved.`)) {
-        await call("glib_delete", { game: "music", id: music.set.id }); music.set = null; saveState(); refresh(); say("Deleted");
-      }
+      },
+      remove: async () => { await call("glib_delete", { game: "music", id: music.set.id }); music.set = null; saveState(); refresh(); say("Deleted"); }
     });
   }
   // "Last played": the first clip played on a given day marks the set as played
@@ -134,16 +100,6 @@
   // for the night planner (same shape as window.JLib)
   window.MusicLib = { list: () => lib, refresh, current: () => music.set || null, load: (k, id, opts) => load(id, opts), playing: () => started(), render, markPlayed };
 
-  const css = document.createElement("style");
-  css.textContent = `
-    .music-lib { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
-    .music-lib:empty { display:none; }
-    .ml-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-    .ml-pick { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
-    .ml-pick select, .ml-pick input, .ml-row > input { background:var(--field); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:700 14px inherit; font-family:inherit; text-transform:none; letter-spacing:0; min-width:240px; }
-    .ml-note { color:var(--muted); font-size:12.5px; }
-    body.host-mode .music-lib { flex-direction:row; }`;
-  document.head.appendChild(css);
   function init(){ wire(); render(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

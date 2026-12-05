@@ -187,20 +187,12 @@
   }
 
   // ---- laptop drawing ----
+  let bar = null;
   function draw(soft){
     if (!el || !api) return;
+    if (bar) bar.render();
     if (api.mode() === "build") return drawBuild();
     drawHost(soft);
-  }
-  function setPicker(label){
-    const list = S.sets;
-    if (!list) { sets().then(() => draw()); }
-    const cur = S.set.id || "";
-    return `<label class="sg-setpick">${label} <select data-act="loadset">
-      ${cur ? "" : `<option value="">${list && list.length ? "Pick a set…" : "No saved sets yet"}</option>`}
-      ${cur && !(list || []).some(e => e.id === cur) ? `<option value="${esc(cur)}" selected>${esc(S.set.name)}</option>` : ""}
-      ${(list || []).map(e => `<option value="${esc(e.id)}" ${e.id === cur ? "selected" : ""}>${esc(e.name)} (${e.count || 0} ready)${e.lastPlayed ? " · played " + new Date(e.lastPlayed).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}</option>`).join("")}
-    </select></label>`;
   }
   function drawHost(soft){
     const p = S.play, x = S.qs[p.cur], t = team(), bz = api.buzz();
@@ -220,7 +212,7 @@
         const first = bz && bz.order[0], ft = first && api.teams().find(tm => tm.id === first.team);
         panel += `<div class="sg-step"><span class="sg-sn">1</span><div>
           ${bz ? (ft ? `<b>${esc(ft.name)}</b> buzzed first.` : bz.state.open ? `<span class="sg-live">Buzzers open</span> waiting for the first buzz&hellip;` : `<button class="mbtn primary" data-act="open">Open buzzers</button>`)
-            : `Phone buzzers aren't connected (connect them in the Jeopardy or Gamble tab). Pick the team by hand:`}
+            : `Phone buzzers aren't connected (<b>Buzzers</b>, bottom left). Pick the team by hand:`}
           <div class="sg-row">${api.teams().map(tm => `<button class="mbtn ${ft && ft.id === tm.id ? "primary" : ""}" data-team="${esc(tm.id)}"><i class="dot" style="background:${esc(tm.color)}"></i>${esc(tm.name)}</button>`).join("")}</div>
           <div class="sg-row"><button class="mbtn" data-act="skip" title="Shows the right answer on the TV, no points">Nobody / skip &rarr; show answer</button></div></div></div>`;
       }
@@ -249,7 +241,7 @@
       }
     }
     el.innerHTML = `<div class="sg">
-      <div class="sg-top">${setPicker("Tonight's set")}<span class="sg-count">${p.used.length} of ${S.qs.filter((q, i) => ready(i)).length} played &middot; min. ceiling ${num(S.minCeil)}</span></div>
+      <div class="sg-top"><span class="sg-count">${p.used.length} of ${S.qs.filter((q, i) => ready(i)).length} played &middot; min. ceiling ${num(S.minCeil)}</span></div>
       <div class="sg-board">${tiles}</div>
       <div class="sg-card">${panel}</div>
       <div class="jp-foot">
@@ -271,13 +263,8 @@
     </div>`;
     el.innerHTML = `<div class="sg">
       <div class="sg-card sg-lib">
-        ${S.set.id ? `<div class="sg-row">${setPicker("Editing")}<label class="sg-setpick">Name <input class="edit-in" data-f="setname" value="${esc(S.set.name)}" maxlength="60"></label></div>
-            <div class="sg-row"><input class="edit-in" data-f="newname" placeholder="New set name (e.g. December 18 — Video games)" maxlength="60"><button class="mbtn" data-act="newset">+ New blank set</button><button class="mbtn" data-act="dupset">Duplicate this set</button><button class="mbtn warn" data-act="delset">Delete this set</button></div>`
-          : `<div class="sg-row">${setPicker("Load a saved set")}</div><div class="sg-row"><b>These questions aren't saved to the library yet.</b>
-            <input class="edit-in" data-f="newname" placeholder="Name them (e.g. December 18 — Video games)" maxlength="60"><button class="mbtn primary" data-act="saveas">Save to the library</button>
-            <button class="mbtn" data-act="newset">or start a new blank set</button></div>`}
         <div class="sg-row"><label class="sg-ceil">Minimum ceiling: teams with fewer points can still bet up to <input class="edit-in" type="number" data-f="minceil" min="0" step="100" value="${S.minCeil}"> points</label></div>
-        <div class="sg-note">Edits save to the set automatically. Click a coloured letter to mark the right answer; leave C and D empty for a 2-answer question. About 10 questions makes a round.</div>
+        <div class="sg-note tool-hint">Click a coloured letter to mark the right answer; leave C and D empty for a 2-answer question. About 10 questions makes a round.</div>
       </div>
       ${S.qs.map(qcard).join("")}
       <button class="mbtn primary" data-act="addq">+ Add a question</button>
@@ -312,23 +299,11 @@
         case "undo": undo(); break;
         case "tvidle": api.tv.show(tvData()); break;
         case "addq": S.qs.push(blankQ()); persist(true); drawBuild(); { const ts = el.querySelectorAll('textarea[data-f="q"]'); if (ts.length) ts[ts.length - 1].focus(); } break;
-        case "saveas": newSet(el.querySelector('[data-f="newname"]').value, true); break;
-        case "newset": newSet(el.querySelector('[data-f="newname"]').value, false); break;
-        case "dupset": { const n = el.querySelector('[data-f="newname"]').value.trim() || (S.set.name + " (copy)"); await saveToLib(); newSet(n, true); break; }
-        case "delset": {
-          if (!S.set.id || !confirm(`Delete "${S.set.name}" from the library? The questions stay on screen, unsaved.`)) break;
-          await api.lib.del(S.set.id); S.set = { id: null, name: "" }; S.sets = null; persist(); drawBuild(); api.toast("Deleted"); break;
-        }
       }
     });
     el.addEventListener("change", async e => {
       const f = e.target.dataset.f, i = e.target.dataset.i !== undefined ? +e.target.dataset.i : null;
-      if (e.target.dataset.act === "loadset") {
-        const id = e.target.value; if (!id || id === S.set.id) return;
-        if (api.mode() === "host" && playing() && !confirm("Load this set? Tonight's Super Gamble progress starts over.")) { draw(); return; }
-        await saveToLib(); loadSet(id);
-      } else if (f === "prize") { S.qs[i].prize = e.target.checked; persist(true); drawBuild(); }
-      else if (f === "setname" && S.set.id) { const n = e.target.value.trim(); if (n && n !== S.set.name) { await api.lib.rename(S.set.id, n); S.set.name = n; S.sets = null; persist(); } }
+      if (f === "prize") { S.qs[i].prize = e.target.checked; persist(true); drawBuild(); }
       else if (f === "wager") e.target.value = S.play.wager || "";   // show the capped bet (no redraw: the next click must land)
     });
     el.addEventListener("input", e => {
@@ -365,16 +340,35 @@
     icon: "\u{1F4B0}",
     round: true,
     library: true, libraryNoun: "question set",
+    // shown under the picker in the night planner
+    readiness: e => { const n = Number(e.count) || 0; return { text: `${n} question${n === 1 ? "" : "s"} ready`, full: n >= 10, zero: !n }; },
     blurb: "Multiple choice: first buzz bets up to their points, then picks A–D. Right wins the bet, wrong loses it.",
     tvLabel: "Super Gamble",
 
     async open(area, a){
       api = a;
       if (el !== area) { el = area; wire(); a.onBuzz(onBuzz); }
+      if (!bar && a.setBar) bar = a.setBar({
+        noun: "question set", nouns: "question sets", example: "December 18 — Video games", hostLabel: "Tonight's set",
+        list: () => S.sets, refresh: () => { sets().then(() => bar && bar.render()); }, cur: () => S.set.id ? S.set : null,
+        detail: e => (e.count || 0) + " ready",
+        hasContent: () => S.qs.some(x => x.q || x.choices.some(Boolean)),
+        load: async id => {
+          if (api.mode() === "host" && playing() && !confirm("Load this set? Tonight's Super Gamble progress starts over.")) return;
+          await saveToLib(); await loadSet(id);
+        },
+        saveAs: name => newSet(name, true), newBlank: name => newSet(name, false),
+        duplicate: async name => { await saveToLib(); await newSet(name, true); },
+        rename: async name => { await api.lib.rename(S.set.id, name); S.set.name = name; S.sets = null; persist(); },
+        remove: async () => { await api.lib.del(S.set.id); S.set = { id: null, name: "" }; S.sets = null; persist(); draw(); api.toast("Deleted"); }
+      });
       await load(a);
       // Host: tonight's planned set loads by itself before anything is played
       const pk = a.pick();
       if (a.mode() === "host" && pk && pk !== S.set.id && !playing()) await loadSet(pk, true).then(ok => { if (ok) a.toast("Tonight's Super Gamble set loaded: " + S.set.name); });
+      // Build: the night planner's "Edit" opens a saved set here
+      const want = a.takeEdit ? a.takeEdit() : null;
+      if (want && want !== S.set.id) { await saveToLib(); await loadSet(want); }
       draw();
     },
     showOnTV(a){ api = a; return load(a).then(() => a.tv.show(tvData())); },
@@ -450,7 +444,7 @@
         .sgtv-math { display:flex; align-items:baseline; gap:1.6vw; font-family:var(--groovy); font-size:8vh; line-height:1; -webkit-text-stroke:.4vh var(--ink); paint-order:stroke fill; }
         .sgtv-math .a { color:var(--orange); text-shadow:.8vh .8vh 0 var(--sun); opacity:0; animation: sgin .5s .5s forwards; }
         .sgtv-math .b { opacity:0; animation: sgin .5s 1s forwards; }
-        .sgtv-math.win .b { color:#3cdc5a; } .sgtv-math.lose .b { color:#e5241b; }
+        .sgtv-math.win .b { color:var(--good); } .sgtv-math.lose .b { color:#e5241b; }
         .sgtv-math .c { color:var(--orange); text-shadow:.8vh .8vh 0 var(--sun); opacity:0; animation: sgin .55s 1.6s cubic-bezier(.2,1.6,.4,1) forwards; }`
     },
 
@@ -510,7 +504,7 @@
       .sg-tile:hover:not(:disabled) { border-color:var(--accent); }
       .sg-tile.on { border-color:var(--here); color:var(--here); box-shadow:inset 0 0 0 2px var(--here); }
       .sg-tile.used { color:var(--muted); opacity:.45; text-decoration:line-through; }
-      .sg-tile.bad { color:#f0a08f; border-style:dashed; }
+      .sg-tile.bad { color:var(--bad-ink); border-style:dashed; }
       .sg-tile:disabled { cursor:not-allowed; }
       .sg-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:12px; }
       .sg-q { font-size:21px; font-weight:700; line-height:1.3; }
@@ -518,13 +512,13 @@
       .sg-chs { display:flex; flex-wrap:wrap; gap:6px; }
       .sg-ch { display:inline-flex; align-items:center; gap:7px; padding:5px 10px 5px 5px; border-radius:8px; background:var(--panel-2); border:1px solid var(--line); font-size:14px; }
       .sg-ch b { width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--bg); color:var(--fg); font-size:12px; }
-      .sg-ch.right { border-color:#3cdc5a; color:#9df5ad; font-weight:700; }
+      .sg-ch.right { border-color:var(--good); color:var(--good-ink); font-weight:700; }
       .sg-ch.gone { opacity:.3; text-decoration:line-through; }
       .sg-step { display:grid; grid-template-columns:34px 1fr; gap:12px; align-items:start; padding-top:12px; border-top:1px dashed var(--line); font-size:15px; line-height:1.5; }
       .sg-sn { width:30px; height:30px; border-radius:50%; background:var(--here); color:var(--on-here); display:flex; align-items:center; justify-content:center; font-weight:900; }
       .sg-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
       .sg-row .dot, .sg-step .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
-      .sg-live { display:inline-block; padding:3px 10px; border-radius:999px; background:#3cdc5a; color:#04210b; font-weight:800; font-size:12px; margin-right:6px; }
+      .sg-live { display:inline-block; padding:3px 10px; border-radius:999px; background:var(--good); color:var(--on-good); font-weight:800; font-size:12px; margin-right:6px; }
       .sg-wager input { width:150px; font-size:18px; font-weight:800; text-align:center; }
       .sg-phone { margin-top:8px; padding:8px 12px; border-radius:9px; background:var(--panel-2); border:1px dashed var(--line); color:var(--muted); }
       .sg-phone.got { border:1px solid var(--here); color:var(--ink); }
@@ -532,7 +526,7 @@
       .sg-pick { display:flex; align-items:center; gap:10px; text-align:left; background:var(--bg); color:var(--fg); border:2px solid rgba(0,0,0,.35); border-radius:10px; padding:12px 14px; font:800 16px/1.2 inherit; font-family:inherit; cursor:pointer; }
       .sg-pick b { width:30px; height:30px; border-radius:50%; background:var(--fg); color:var(--bg); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
       .sg-pick:hover { filter:brightness(1.12); }
-      .sg-res { font-size:20px; font-weight:800; } .sg-res.win { color:#3cdc5a; } .sg-res.lose { color:#f0a08f; }
+      .sg-res { font-size:20px; font-weight:800; } .sg-res.win { color:var(--good); } .sg-res.lose { color:var(--bad-ink); }
       .sg-note { color:var(--muted); font-size:13.5px; line-height:1.45; } .sg-note b { color:var(--ink); }
       .linkbtn { background:none; border:none; color:var(--accent); cursor:pointer; font:600 13px inherit; font-family:inherit; text-decoration:underline; padding:0 4px; }
       .sg-lib .sg-row { margin-top:0; }
@@ -541,16 +535,16 @@
       .sg-edit.prize { border-color:var(--here); }
       .sg-eh { display:flex; align-items:center; gap:8px; }
       .sg-eh > b { font-size:18px; color:var(--accent); min-width:26px; }
-      .sg-warn { font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:#f0a08f; }
+      .sg-warn { font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:var(--bad-ink); }
       .sg-pz { margin-left:auto; display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:var(--here); cursor:pointer; }
       .sg-eh .mbtn { padding:4px 9px; }
       .sg-edit textarea { width:100%; resize:vertical; font-size:15px; }
       .sg-eopts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
       .sg-eopt { display:flex; align-items:center; gap:8px; }
       .sg-eopt input { flex:1; }
-      .sg-eopt.right input { border-color:#3cdc5a; }
+      .sg-eopt.right input { border-color:var(--good); }
       .sg-lt { flex:0 0 auto; width:34px; height:34px; border-radius:50%; background:var(--bg); color:var(--fg); border:2px solid rgba(0,0,0,.35); font:900 15px inherit; font-family:inherit; cursor:pointer; }
-      .sg-eopt.right .sg-lt { box-shadow:0 0 0 3px #3cdc5a; }`;
+      .sg-eopt.right .sg-lt { box-shadow:0 0 0 3px var(--good); }`;
     document.head.appendChild(css);
   }
 })();

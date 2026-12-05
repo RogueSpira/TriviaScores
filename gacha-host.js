@@ -27,7 +27,7 @@
   .g-head h2 { margin: 0; font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }
   .g-total { margin-left: auto; font-size: 13px; color: var(--muted); }
   .g-total b { font-size: 22px; color: var(--ink); margin-right: 4px; }
-  .g-total.zero b { color: #f0a08f; }
+  .g-total.zero b { color: var(--bad-ink); }
   .g-list { display: flex; flex-direction: column; gap: 6px; }
   .g-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 54px 32px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: var(--panel-2); }
   .g-row.out { opacity: .55; }
@@ -39,7 +39,7 @@
   .g-qty input::-webkit-outer-spin-button, .g-qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .g-qty input:focus { outline: none; color: var(--accent); }
   .g-odds { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-  .g-row .out-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #f0a08f; text-align: right; }
+  .g-row .out-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--bad-ink); text-align: right; }
   .g-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
   .g-add { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; gap: 8px; align-items: center; padding-top: 4px; border-top: 1px dashed var(--line); }
   .g-add input[type=number] { text-align: center; }
@@ -61,9 +61,8 @@
   .g-ls { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
   .g-lrow .mbtn { padding: 5px 9px; font-size: 12px; }
   /* On TV strip button + picker */
-  .toolbar button.gacha-btn { color: var(--here); }
   .toolbar button.gacha-btn .gl { display: inline-block; min-width: 18px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--panel-2); color: var(--ink); font-size: 11px; }
-  .toolbar button.gacha-btn.empty .gl { background: #5b2a2a; color: #f0a08f; }
+  .toolbar button.gacha-btn.empty .gl { background: var(--bad-soft); color: var(--bad-ink); }
   .g-pop { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 20px); background: var(--panel); border: 1px solid var(--here); border-radius: 12px;
     box-shadow: 0 16px 40px rgba(0,0,0,.6); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
   .g-pop-head { display: flex; align-items: center; gap: 8px; }
@@ -82,7 +81,7 @@
   .g-pop-last { font-size: 13px; background: var(--panel-2); border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
   .g-pop-last .row, .g-pop-foot { display: flex; gap: 6px; flex-wrap: wrap; }
   .g-pop-last .mbtn, .g-pop-foot .mbtn { padding: 6px 10px; font-size: 12px; }
-  .g-pop-warn { font-size: 13px; color: #f0a08f; font-weight: 700; }
+  .g-pop-warn { font-size: 13px; color: var(--bad-ink); font-weight: 700; }
   `;
   document.head.appendChild(css);
 
