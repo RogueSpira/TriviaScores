@@ -495,7 +495,6 @@
         if (stage === "idle") {
           box.dataset.pic = "";
           box.innerHTML = `<div class="prtv prtv-idle"><div class="prtv-logo">Picture<br>Reveal</div>
-            <div class="prtv-rules">Buzz in early &middot; more points the less you see</div>
             ${d.total ? `<div class="prtv-sub">${d.played ? d.played + " of " + d.total + " played" : d.total + " pictures"}</div>` : ""}</div>`;
           return;
         }

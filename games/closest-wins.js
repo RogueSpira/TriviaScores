@@ -430,7 +430,6 @@
         if (stage === "idle") {
           box.dataset.key = "";
           box.innerHTML = `<div class="cwtv cwtv-idle"><div class="cwtv-logo">Closest<br>Wins</div>
-            <div class="cwtv-rules">Type your guess on your phone &middot; the closer, the more points</div>
             ${d.total ? `<div class="cwtv-sub">${d.played ? d.played + " of " + d.total + " played" : d.total + " questions"}</div>` : ""}</div>`;
           return;
         }
@@ -460,7 +459,7 @@
               <div class="cwtv-in"><b>${inN}</b> of ${(d.teams || []).length} teams in</div>
             </div>
             <div class="cwtv-chips">${(d.teams || []).map(t => `<span class="${t.in ? "in" : ""}"><i style="background:${H.esc(t.color || "#F36F03")}"></i>${H.esc(t.name)}</span>`).join("")}</div>
-            <div class="cwtv-hint">${stage === "locked" ? "Guesses are in &mdash; here comes the answer&hellip;" : "Type your guess on your phone!"}</div></div>`;
+</div>`;
           if (stage === "asking") box._cwT = setInterval(tick, 200);
           if (H.isNew && prev !== stage && stage === "asking") H.ding();
           return;

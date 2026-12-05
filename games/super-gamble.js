@@ -392,7 +392,6 @@
         box.dataset.stage = stage;
         if (stage === "idle") {
           box.innerHTML = `<div class="sgtv sgtv-idle"><div class="sgtv-logo">Super<br>Gamble</div>
-            <div class="sgtv-rules">Buzz in &middot; bet up to your points &middot; pick A, B, C or D</div>
             ${d.total ? `<div class="sgtv-sub">${d.played ? d.played + " of " + d.total + " played" : d.total + " questions"}</div>` : ""}</div>`;
           return;
         }

@@ -85,6 +85,7 @@
   .guess .preview { font:700 15px var(--round); color:#6b5a48; min-height:1.2em; }
   .guess .big { width:100%; }
   .guess .note { font:600 15px var(--round); min-height:1.2em; }
+  .guess .note.err { color:#c0392b; }
   .guess .sentval { font-family:var(--groovy); font-size:56px; line-height:1; color:var(--leaf); -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:4px 4px 0 var(--lime); }
 </style>
 </head>
@@ -239,7 +240,7 @@ $("betView").addEventListener("click", async e => {
 
 // ---------- number answers (Closest Wins) ----------
 // The host asks every phone for a number (game/ask); this phone sends its team's guess to game/answers/<team>.
-let ask = null, answers = {}, askRound = null, askSending = false, askTick = null;
+let ask = null, answers = {}, askRound = null, askSending = false, askTick = null, askErr = "";
 const parseNum = t => { const c = String(t || "").replace(/[\s,$€£%]/g, ""); if (!/^-?\d*\.?\d+$/.test(c)) return null; const n = Number(c); return Number.isFinite(n) ? n : null; };
 const fmtNum = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 });
 function askLeft(){ return ask && ask.until ? ask.until - (Date.now() + serverOffset) : null; }
@@ -249,19 +250,22 @@ function renderAsk(){
   if (!on) { clearInterval(askTick); askTick = null; return false; }
   $("buzzBtn").hidden = true;
   const mine = answers[myTeam] && answers[myTeam].round === ask.round ? Number(answers[myTeam].value) : null;
-  if (askRound !== ask.round) { askRound = ask.round; $("askIn").value = ""; $("askPrev").textContent = ""; }
+  if (askRound !== ask.round) { askRound = ask.round; $("askIn").value = ""; $("askPrev").textContent = ""; askErr = ""; }
   const left = askLeft(), timeUp = ask.status === "locked" || (left !== null && left <= 0);
+  // a guess that went in is final (no changing it)
+  const done = mine !== null && !askSending;
   $("askQ").textContent = ask.prompt || "";
   $("askClock").textContent = timeUp ? "" : left !== null ? String(Math.max(0, Math.ceil(left / 1000))) : "";
   $("askClock").classList.toggle("low", left !== null && left < 6000);
-  $("askForm").hidden = timeUp;
-  $("askSent").hidden = !timeUp || mine === null;
-  $("askSent").textContent = mine !== null ? fmtNum(mine) : "";
-  $("askLbl").textContent = timeUp ? (mine !== null ? "Your guess is locked" : "Time's up") : "Closest wins";
+  $("askForm").hidden = timeUp || done;
+  $("askSent").hidden = !done;
+  $("askSent").textContent = done ? fmtNum(mine) : "";
+  $("askLbl").textContent = done ? "Locked in ✓" : timeUp ? "Time's up" : "Your guess";
   $("askSend").disabled = askSending;
-  $("askSend").textContent = mine !== null && parseNum($("askIn").value) === mine ? "Sent ✓" : mine !== null ? "Send new guess" : "Send guess";
-  $("askNote").textContent = timeUp ? (mine !== null ? "Watch the TV for the answer!" : "No guess went in this time.")
-    : mine !== null ? "The host has " + fmtNum(mine) + ". You can still change it." : "Type a number and send it before the clock runs out.";
+  $("askSend").textContent = askSending ? "Sending…" : "Lock in my guess";
+  $("askNote").textContent = done ? "The host has it. Watch the TV!" : timeUp ? "No guess went in this time."
+    : askErr ? askErr : "Once you send it, it's locked in.";
+  $("askNote").classList.toggle("err", !done && !timeUp && !!askErr);
   if (!timeUp && left !== null && !askTick) askTick = setInterval(() => { if (!ask || ask.status !== "ask") { clearInterval(askTick); askTick = null; } render(); }, 250);
   if (timeUp) { clearInterval(askTick); askTick = null; }
   return true;
@@ -276,9 +280,20 @@ $("askSend").addEventListener("click", async () => {
   if (!ask || ask.status !== "ask" || askSending) return;
   const n = parseNum($("askIn").value);
   if (n === null) { $("askNote").textContent = "Type a number first."; $("askIn").focus(); return; }
-  askSending = true; renderAsk();
-  try { await fb.set(`game/answers/${myTeam}`, { round: ask.round, value: n, at: fb.ts() }); try { navigator.vibrate && navigator.vibrate(60); } catch(e) {} $("askIn").blur(); }
-  catch (err) { $("askNote").textContent = askLeft() !== null && askLeft() <= 0 ? "Too late — time's up." : "Couldn't send it. Try again."; }
+  askSending = true; askErr = ""; renderAsk();
+  const send = () => fb.set(`game/answers/${myTeam}`, { round: ask.round, value: n, at: fb.ts() });
+  try {
+    // a dropped connection gets one more try; a refusal from the server doesn't
+    try { await send(); } catch (e1) { if (/permission/i.test(String(e1 && (e1.code || e1.message)))) throw e1; await new Promise(r => setTimeout(r, 700)); await send(); }
+    try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
+    $("askIn").blur();
+  } catch (err) {
+    // keep what they typed and say why, so it can be sent again (or the host can type it in)
+    const code = String((err && (err.code || err.message)) || err);
+    askErr = /permission/i.test(code)
+      ? (ask && ask.status !== "ask" ? "Too late — guesses are locked. Tell the host your number." : "The buzzer didn't accept it. Tell the host your number (host: check the Firebase rules are published).")
+      : "Couldn't send it — check your Wi-Fi or data and try again.";
+  }
   askSending = false; renderAsk();
 });
 

@@ -159,7 +159,9 @@
       $("subbar").appendChild(sub);
     }
   }
-  function applyAll(){ ensureStages(); renderTabs(); renderTV(); renderNight(); if (N.view === "night") renderPlanner(); if (typeof updateTVLabel === "function") updateTVLabel(); }
+  function applyAll(){ ensureStages(); renderTabs(); renderTV(); renderNight(); if (N.view === "night") renderPlanner(); if (typeof updateTVLabel === "function") updateTVLabel(); paintFollow(); }
+  // whenever the TV changes (the strip's lit button moves), re-check the banner
+  { const bar = document.getElementById("tvBar"); if (bar) new MutationObserver(() => paintFollow()).observe(bar, { subtree: true, attributes: true, attributeFilter: ["class"] }); }
 
   // Host mode: keep the open tool one of tonight's (called by host-help.js when the mode changes)
   function fixView(m){
@@ -168,8 +170,29 @@
     if (m === "build" && v === "wheel") { setView("night"); return true; }
     return false;
   }
+  // Host: the tool open on the laptop isn't what the TV shows → say so, with a button to put it up
+  const TV_KEY = { jeopardy: ["jeopardy"], gamble: ["gamble"], music: ["song"], feud: ["feud", "qr:survey"], wheel: ["wheel"] };
+  function paintFollow(){
+    let el = $("tvFollow");
+    const sub = $("subbar");
+    if (!el && sub) { el = document.createElement("div"); el.id = "tvFollow"; el.className = "tv-follow"; el.hidden = true; sub.insertAdjacentElement("afterend", el); }
+    const bar = $("tvBar"); if (!el || !bar) return;
+    const v = N.view, keys = TV_KEY[v] || (v && v.startsWith("g-") ? ["g:" + v.slice(2)] : null);
+    const btn = keys && bar.querySelector(`button[data-tv="${keys[0]}"]`);
+    const on = bar.querySelector("button.on"), showing = keys && on && keys.includes(on.dataset.tv);
+    if (mode() !== "host" || !btn || showing) { el.hidden = true; return; }
+    const g = gameOfView(v), name = g ? g.name : v === "wheel" ? "the Wheel" : btn.textContent;
+    const NAMES = { leaderboard: "the scores", jeopardy: "the Jeopardy board", gamble: "the Gamble board", wheel: "the Wheel", song: "the Song card",
+      feud: "the Feud board", "qr:survey": "the Survey QR", "qr:join": "the Join QR", "title:soon": "Starting Soon", "title:night": "the title screen", reveal: "the final reveal" };
+    const og = on && on.dataset.tv.startsWith("g:") ? G().get(on.dataset.tv.slice(2)) : null;
+    const now = !on ? "nothing yet" : og ? og.name : (NAMES[on.dataset.tv] || on.textContent);
+    el.hidden = false;
+    el.innerHTML = `<span>&#128250; The TV is showing <b>${esc(now)}</b>, not ${esc(name)}.</span><button type="button" class="mbtn primary" data-follow>Put ${esc(name)} on the TV</button>`;
+    el.querySelector("[data-follow]").onclick = () => { btn.click(); setTimeout(paintFollow, 50); };
+  }
   function viewOpened(v){
     N.view = v;
+    paintFollow();
     lightRail(); renderTabs();
     if (v === "night") renderPlanner();
     if (v === "music" && window.MusicLib) MusicLib.render();
@@ -473,6 +496,10 @@
   .np-blurb { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
   .np-pick { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
   .np-pick select { text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .tv-follow { display:flex; align-items:center; gap:12px; margin:8px 0 0; padding:8px 12px; border:1px dashed var(--accent); border-radius:10px;
+    background:var(--accent-soft); color:var(--ink); font-size:13.5px; }
+  .tv-follow[hidden] { display:none; }
+  .tv-follow span { flex:1; } .tv-follow .mbtn { padding:6px 12px; }
   .np-ready { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
   .np-r { font-size: 12.5px; font-weight: 700; color: var(--muted); }
   .np-r.ok { color: var(--good-ink); } .np-r.no { color: var(--gold); }

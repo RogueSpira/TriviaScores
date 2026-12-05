@@ -568,8 +568,21 @@ A number question; every team types a guess on their phone. The closer, the more
   points, then the fun fact. Way-off guesses sit at the ends with an arrow.
 - **Phones**: new number-guess screen (buzz.html) with the question, the countdown and Send guess; it locks at
   time-up and shows "Watch the TV". Laptop side: `Buzz.askOpen / askMore / askLock / askClear / answerFor`.
-- **⚠️ Firebase rules changed**: `firebase-rules.json` has a new `game/answers` rule (a team's own number, only while
-  a question is open and before its clock runs out). Publish it in Firebase (Realtime Database → Rules), with your
+- **⚠️ Firebase rules changed**: `firebase-rules.json` has a new `game/answers` rule (a team's own number, once,
+  only while a question is open). Publish it in Firebase (Realtime Database → Rules), with your
   host PIN in place of CHANGE-THIS-HOST-PIN, or phone guesses won't go through.
 - Also fixed: in the Closest Wins and Picture Reveal editors, leaving a box no longer redraws the page (it could drop
   what you'd started typing in the next box).
+
+## Fixes (Dec 5, afternoon)
+- **Closest Wins guesses lock in once sent.** The phone button is **Lock in my guess**; after it goes through the
+  phone shows "Locked in ✓" and the number, with no way to change it (the Firebase rule also refuses a second answer).
+  The host can still fix a team's guess on the laptop.
+- **Guesses that didn't send**: the phone used to flash ✓ and reset when the server refused the guess, with no
+  message. Now a refused guess stays typed with the reason on screen ("tell the host your number"), and a dropped
+  connection tries once more by itself. The rule no longer checks the clock (the laptop locks the question when time
+  is up), which removes the case where a phone or laptop clock being off made the server refuse a guess.
+- **No explanation text on the game TV screens**: the rule lines on the Super Gamble, Picture Reveal and Closest
+  Wins title screens and the "Type your guess on your phone!" line are gone; the host explains it.
+- **"Not on the TV" banner (Host)**: when the tool open on the laptop isn't what the TV is showing, a bar under the
+  tool bar says what the TV is showing, with a **Put … on the TV** button. It disappears once the TV matches.
