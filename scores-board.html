@@ -960,7 +960,7 @@ function checkGacha(g){
   const age = Date.now() + serverOffset - g.at;
   if (age > 15000 || (first && age > 4000)) return;   // an old one (e.g. the TV was refreshed afterwards)
   clearGachaTimers();
-  const wait = g.src === "jeopardy" && !g.again ? Math.max(0, 2500 - age) : 0;   // after the Correct flash
+  const wait = (g.src === "jeopardy" || g.src === "game") && !g.again ? Math.max(0, (g.src === "game" ? 4200 : 2500) - age) : 0;   // after the Correct flash / the game's reveal
   gachaTimers.push(setTimeout(() => runGacha(g), wait));
 }
 function clearGachaTimers(){ gachaTimers.forEach(clearTimeout); gachaTimers = []; }

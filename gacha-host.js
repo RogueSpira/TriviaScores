@@ -124,7 +124,9 @@
     const t = team ? { id: team.id || "", name: team.name || "", color: team.color || "" } : { id: "", name: "", color: "" };
     let r;
     const paid = (opts && opts.paid) || 0;
-    try { r = await call("gacha_pull", { team: t, src: src === "jeopardy" ? "jeopardy" : "bonus", paid, score: paid ? (team.score || 0) : undefined, preview: !!(opts && opts.preview) }); }
+    const ga = opts && opts.answer ? opts.answer : undefined;   // src "game": { text } (+ opts.cat, opts.value) shown with the pull
+    try { r = await call("gacha_pull", { team: t, src: ["jeopardy", "game"].includes(src) ? src : "bonus", paid, score: paid ? (team.score || 0) : undefined,
+      answer: ga, cat: opts && opts.cat, value: opts && opts.value, preview: !!(opts && opts.preview) }); }
     catch(e) { say("Couldn't reach the server"); return null; }
     if (r.status === 409) { take(r.d); say("No prizes left — add some in Build → Prizes"); return null; }
     if (!r.ok) { say("Couldn't pull a prize"); return null; }
@@ -238,7 +240,7 @@
     const log = G.log.length ? G.log.slice(0, 40).map(e => `
       <div class="g-lrow ${e.back ? "back" : ""}">
         <span class="g-lt">${fmtT(e.at)}</span>
-        <span><span class="g-lteam">${e.color ? `<i style="background:${esc(e.color)}"></i>` : ""}${esc(e.team || "No team")}</span><span class="g-ls">${e.src === "jeopardy" ? "Prize question" : e.paid ? "Bought \u2212" + Number(e.paid).toLocaleString() : "Free"}</span><span class="g-lp">${esc(e.prize)}</span></span>
+        <span><span class="g-lteam">${e.color ? `<i style="background:${esc(e.color)}"></i>` : ""}${esc(e.team || "No team")}</span><span class="g-ls">${e.src === "jeopardy" || e.src === "game" ? "Prize question" : e.paid ? "Bought \u2212" + Number(e.paid).toLocaleString() : "Free"}</span><span class="g-lp">${esc(e.prize)}</span></span>
         ${e.back ? `<span class="g-ls">Put back</span>` : `<button class="mbtn" data-back="${esc(e.id)}" title="Undo this pull: the prize goes back into the inventory">Put back</button>`}
       </div>`).join("") : `<div class="g-empty">No pulls yet tonight.</div>`;
     st.innerHTML = `<div class="g-wrap">

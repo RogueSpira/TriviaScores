@@ -469,14 +469,13 @@ Each night is now built from games: **Round 1, Round 2, Round 3** are picked per
   "<board> — gamble", and the gamble board that was loaded is linked to its set. Nothing to do.
 
 ## Adding a new game
-A game is one file in the **games** folder. Nothing else in the site needs to change.
-1. Copy `games/example.js` (the working example, "Quick Questions") to `games/<new-id>.js`.
-2. Change `id` (lowercase, same as the file name), `name`, `icon`, `blurb`; delete `example: true`.
-3. Add `"<new-id>"` to `INSTALLED` at the top of `games/registry.js`.
-4. Upload both files. The game appears in the night planner, and on nights it's planned it gets a tool tab, an On TV
+A game is one file in the **games** folder (games are written with Claude). `games/super-gamble.js` is a complete example.
+1. Make `games/<game-id>.js` that calls `KavaGames.register({ id, name, ... })`.
+2. Add `"<game-id>"` to `INSTALLED` at the top of `games/registry.js`.
+3. Upload both files. The game appears in the night planner, and on nights it's planned it gets a tool tab, an On TV
    button, a phone-remote tab, run-sheet steps and a tutorial.
 
-What a game file can define (all optional except id/name — `games/example.js` shows each one):
+What a game file can define (all optional except id/name):
 - `open(el, api)` — draws the game's tool area on the laptop (Host and Build; `api.mode()` says which).
 - `tv.render(box, data, H)` + `tv.css` — draws the TV. `data` is whatever the laptop sent with `api.tv.show(data)`.
   `H` has `esc`, sounds (`ding`, `chime`, `buzzer`, `fanfare`), `confetti()`, `mannyParty()`, `isNew`, `teams()`.
@@ -488,8 +487,34 @@ What a game file can define (all optional except id/name — `games/example.js` 
 The toolkit (`api`) every game gets: `teams()`, `addPoints(teamId, points, note)` (Score history + undo), `tv.show / tv.update /
 tv.isShowing`, `data.load / data.save` (the game's own storage), `lib.list / get / save / del / rename / played` (saved
 sets), `pick()` (tonight's planned set), `buzz()` (phone buzzers: `newQuestion`, `open`, `close`, `order`…), `onBuzz(fn)`,
-`gacha(team)`, `toast(msg)`, `esc(text)`, `mode()`. Server side there's nothing to add: games store their data with
-`gdata`, saved sets with `glib_*`, and their TV picture with `gplay` (all in scores.mjs).
+`gacha(team, answer, cat, value)` (with an answer it's a prize-question pull showing that answer), `toast(msg)`, `esc(text)`,
+`mode()`. Server side there's nothing to add: games store their data with `gdata`, saved sets with `glib_*`, and their TV
+picture with `gplay` (all in scores.mjs).
 
-The example game (⚡ Quick Questions) is listed under "Examples" in the planner. It's a real, playable game; to hide it,
-remove "example" from `INSTALLED`.
+## 💰 Super Gamble (Dec 4) — games/super-gamble.js
+Multiple choice with a bet, ~10 questions a round. Pick it for a round in Build → Night (with tonight's question set).
+
+**Playing it (Host → Super Gamble)**
+1. Click a question number: the question goes on the TV ("Buzz in!") and the phone buzzers open (no countdown).
+2. The **first team to buzz** plays it; the buzzers close. (No buzzers? Click the team.) Everyone else sits it out.
+3. Type the team's bet (or **25% / Half / All in**). Max bet = their points; teams below the **minimum ceiling**
+   (default 500, set in Build) can still bet up to that. A bigger number is capped. **Lock bet** (or Enter).
+4. The answers appear on the TV, colour-coded: **A red, B blue, C yellow, D green**. Click the answer the team gives.
+5. Right = **+ bet**, wrong = **− bet** (a score can go below 0). The TV lights the right answer, marks a wrong pick with ✗
+   and shows the score math. **Undo result** takes the points back if you clicked the wrong one.
+6. 🎁 **Prize questions** (marked in Build, only the host sees the 🎁): answered right = a gachapon pull, with the right
+   answer shown on the prize screen.
+7. **Next question**. Played numbers are crossed out. "Nobody / skip" shows the answer with no points.
+
+**Making questions (Build → Super Gamble)** — saved **question sets** (save, new blank, duplicate, delete, rename). Each
+question: text, answers A–D (C and D optional: leave them empty for a 2-answer question), click a coloured letter to mark
+the right one, 🎁 Prize switch, move up/down. Edits save to the set automatically.
+
+**Phone remote**: the Super Gamble tab follows along: pick a question, who buzzed, bet buttons (+100 / +500 / +1,000 /
+Half / All in / Clear) and Lock, the A–D answer buttons, Next.
+
+**50/50 (later)**: the game already supports taking two wrong answers off the board (`fiftyFifty()` in the file; the TV,
+laptop and phone skip hidden answers). There's no button for it until we decide how teams earn one.
+
+Quick Questions (the earlier example game) was removed. If `games/example.js` is still in GitHub, it's no longer loaded;
+delete it there if you like.

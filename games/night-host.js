@@ -329,7 +329,8 @@
       pick: () => picks()[g.id] || null,                      // tonight's saved set for this game (from the planner)
       buzz: () => (window.Buzz && Buzz.isOn()) ? Buzz : null,  // the phone buzzers (null when not connected)
       onBuzz: fn => { buzzFns.set(g.id, fn); },                // called whenever buzzes / buzzer state change (one per game)
-      gacha: team => window.Gacha ? Gacha.pull(team, "bonus") : null
+      // a gachapon pull for a team; answer = { text } (with cat / value) turns it into a prize-question pull showing that answer
+      gacha: (team, answer, cat, value) => window.Gacha ? Gacha.pull(team, answer ? "game" : "bonus", answer ? { answer, cat, value } : undefined) : null
     };
   }
   // buzzer changes reach every game that asked (on top of the page's own handler)

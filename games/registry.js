@@ -3,11 +3,11 @@
 // Every page (laptop, TV, phone remote) loads this file first. It describes the built-in games (their code lives in
 // the pages themselves) and loads the extra games listed in INSTALLED from this folder.
 //
-// ADDING A GAME: copy games/example.js to games/<your-game>.js, change its id/name, and add "<your-game>" to INSTALLED.
-// See "Adding a new game" in README.md for everything a game can plug into.
+// ADDING A GAME: a new file games/<game-id>.js that calls KavaGames.register({...}) (games/super-gamble.js is a full
+// example), then add "<game-id>" to INSTALLED. See "Adding a new game" in README.md for everything a game can plug into.
 (function () {
   // ↓↓↓ games in this folder to load (file name without .js) ↓↓↓
-  const INSTALLED = ["example"];
+  const INSTALLED = ["super-gamble"];
 
   const games = [];
   const listeners = [];

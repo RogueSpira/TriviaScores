@@ -708,10 +708,13 @@ export default async (req) => {
         // src "jeopardy" adds the open clue's correct response so the TV can show it with the pull.
         const g = await loadGacha();
         const preview = body.preview === true;
-        const src = body.src === "jeopardy" ? "jeopardy" : "bonus";
+        // src "game" = a prize question in a game from the games folder: it sends its own answer ({ text }, cat, value)
+        const src = ["jeopardy", "game"].includes(body.src) ? body.src : "bonus";
         const paid = src === "bonus" && !preview ? Math.max(0, Math.min(100000, Math.round(Number(body.paid) || 0))) : 0;
         const team = cleanGachaTeam(body.team);
-        const ans = src === "jeopardy" ? openAnswer(state) : null;
+        const ga = body.answer && typeof body.answer === "object" ? body.answer : null;
+        const ans = src === "jeopardy" ? openAnswer(state)
+          : src === "game" && ga ? { resp: { type: "text", text: String(ga.text || "").slice(0, 200), src: "", show: "" }, cat: String(body.cat || "").slice(0, 60), value: Number(body.value) || null, cell: "" } : null;
         const prize = pickPrize(g.prizes);
         if (!prize && src === "bonus" && !preview) return json({ error: "No prizes left", empty: true, prizes: g.prizes, log: g.log, cost: g.cost, left: 0 }, 409);
         const pull = { id: newGachaId("g"), at: Date.now(), teamId: team.id, team: team.name, color: team.color,
