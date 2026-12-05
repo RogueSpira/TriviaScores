@@ -440,6 +440,8 @@
   /* Build (except Feud): no scoreboard — the thing you're making gets the room. The On TV strip always stays. */
   body.build-mode:not(.view-feud) .layout { grid-template-columns: 1fr; }
   body.build-mode:not(.view-feud) .layout > .sidebar { display: none; }
+  /* Build is for making things ahead of time: the TV is run from Host (Feud ignores the mode, so it keeps the strip) */
+  body.build-mode:not(.view-feud) .tv-row { display: none; }
   body.build-mode:not(.view-feud) #saveIndicator { right: 18px; }
   body.build-mode:not(.view-feud) #f_toast { left: 50vw; }
   .jp-tonight { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }

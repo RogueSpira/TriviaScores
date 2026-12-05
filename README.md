@@ -378,7 +378,7 @@ Top to bottom, the laptop header now reads in one direction:
   - **Build** (making things ahead of time): Jeopardy opens straight into **Edit questions** (tabs: Edit questions
     / Saved boards — no Play). Music opens straight into the song editor and its song sets. Also: 📅 Night (the
     planner), every game (to prepare future nights) and 🎁 Prizes. No scoreboard, no buzzers bar, no Wheel — the
-    editor gets the full width. The **On TV** strip always stays.
+    editor gets the full width. The **On TV** strip is hidden in Build (the TV is run from Host); Feud keeps it.
   - **Feud** has its own steps, so it ignores the mode (switch greyed out; everything shown, scoreboard back).
   - Remembered per laptop; `?mode=build` / `?mode=host` in the address opens in that mode.
 - **Run sheet & help**: a tab on the left edge slides out the run sheet — Tutorials at the top, then the night as a
@@ -460,6 +460,9 @@ Multiple choice with a bet, ~10 questions a round.
 5. Right = **+ bet**, wrong = **− bet** (a score can go below 0). The TV lights the right answer, marks a wrong pick
    with ✗ and shows the score math. **Undo result** fixes a misclick. 🎁 prize questions: right = a gachapon pull.
 6. **Next question**. Played numbers are crossed out; "Nobody / skip" shows the answer with no points.
+7. **Resets** (same as Jeopardy): click a crossed-out number → **Play it again** or **Reset this question** (unplayed
+   again); **Reset board** (bottom right) makes every question unplayed and puts the title back on the TV. Resets never
+   change scores.
 - **Build → Super Gamble**: saved **question sets** (save, new blank, duplicate, delete, rename). Each question: text,
   answers A–D (C and D optional), click a coloured letter for the right one, 🎁 Prize switch, move up/down.
 - **Phone remote**: pick a question, who buzzed, bet buttons and Lock, A–D answer buttons, Next.

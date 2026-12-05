@@ -19,7 +19,7 @@
     ["A", "#E5412D", "#FFF3E0"], ["B", "#2F7DE1", "#FFF3E0"], ["C", "#F0BF17", "#1a1300"], ["D", "#34A853", "#FFF3E0"]
   ];
   const blankQ = () => ({ q: "", choices: ["", "", "", ""], correct: 0, prize: false });
-  const blankPlay = () => ({ used: [], cur: -1, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
+  const blankPlay = () => ({ used: [], cur: -1, sel: null, stage: "idle", team: null, wager: 0, phoneBet: null, picked: null, hide: [], result: null });
   const esc = s => { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
   const num = n => Number(n || 0).toLocaleString();
 
@@ -157,6 +157,19 @@
     clearPhoneBet();
     persist(); tv(); draw();
   }
+  // Reset this question: marks it unplayed again (scores don't change, like Jeopardy's resets)
+  function resetQuestion(i){
+    if (i === null || i === undefined) return;
+    S.play.used = S.play.used.filter(x => x !== i); S.play.sel = null;
+    persist(); draw(); api.toast("Question " + (i + 1) + " is unplayed again");
+  }
+  // Reset board: every question unplayed, nothing open, the title back on the TV (scores don't change)
+  function resetBoard(){
+    if (!confirm(`Reset ${S.set.name ? "\u201C" + S.set.name + "\u201D" : "Super Gamble"}? Every question becomes unplayed. Scores don't change.`)) return;
+    S.play = blankPlay(); clearPhoneBet();
+    const bz = api.buzz(); if (bz) bz.idle();
+    persist(); if (api.tv.isShowing()) tv(); draw();
+  }
   // 50/50 (for later): take two wrong answers off the board while the team is choosing. Not on a button yet.
   function fiftyFifty(){
     const p = S.play, x = S.qs[p.cur]; if (p.stage !== "choices" || !x) return;
@@ -184,10 +197,13 @@
   function drawHost(soft){
     const p = S.play, x = S.qs[p.cur], t = team(), bz = api.buzz();
     if (soft && p.stage === "wager") { const o = el.querySelector("[data-wager-out]"); if (o) { o.textContent = num(p.wager); return; } }
-    const tiles = S.qs.map((q, i) => `<button class="sg-tile ${p.used.includes(i) ? "used" : ""} ${i === p.cur ? "on" : ""} ${ready(i) ? "" : "bad"}" data-ask="${i}" ${p.stage !== "idle" && i !== p.cur ? "disabled" : ""} title="${esc(q.q || "(not finished)")}">
+    const tiles = S.qs.map((q, i) => `<button class="sg-tile ${p.used.includes(i) ? "used" : ""} ${i === p.cur || (p.stage === "idle" && i === p.sel) ? "on" : ""} ${ready(i) ? "" : "bad"}" data-ask="${i}" ${p.stage !== "idle" && i !== p.cur ? "disabled" : ""} title="${esc(q.q || "(not finished)")}">
       ${i + 1}${q.prize ? `<i title="Prize question">&#127873;</i>` : ""}</button>`).join("");
     let panel = "";
-    if (p.stage === "idle") panel = `<div class="sg-note">${S.qs.some((q, i) => ready(i)) ? "Click a question number to put it on the TV. The buzzers open by themselves." : "No finished questions in this set. Make them in <b>Build &rarr; Super Gamble</b>."}</div>
+    if (p.stage === "idle" && p.sel !== null && p.used.includes(p.sel) && S.qs[p.sel]) panel = `<div class="sg-q">${esc(S.qs[p.sel].q)}</div>
+        <div class="sg-note">Question ${p.sel + 1} has been played.</div>
+        <div class="sg-row"><button class="mbtn primary" data-act="replay">Play it again</button><button class="mbtn" data-act="resetq" title="Marks it unplayed (scores don't change)">Reset this question</button><button class="linkbtn" data-act="unsel">cancel</button></div>`;
+    else if (p.stage === "idle") panel = `<div class="sg-note">${S.qs.some((q, i) => ready(i)) ? "Click a question number to put it on the TV. The buzzers open by themselves." : "No finished questions in this set. Make them in <b>Build &rarr; Super Gamble</b>."}</div>
         <div class="sg-row"><button class="mbtn" data-act="tvidle">Super Gamble title on the TV</button></div>`;
     else {
       const choiceList = x.choices.map((c, k) => String(c || "").trim() ? `<span class="sg-ch ${k === x.correct ? "right" : ""} ${p.hide.includes(k) ? "gone" : ""}" style="--bg:${CH[k][1]};--fg:${CH[k][2]}"><b>${CH[k][0]}</b>${esc(c)}${k === x.correct ? " &#10003;" : ""}</span>` : "").join("");
@@ -227,7 +243,11 @@
     el.innerHTML = `<div class="sg">
       <div class="sg-top">${setPicker("Tonight's set")}<span class="sg-count">${p.used.length} of ${S.qs.filter((q, i) => ready(i)).length} played &middot; min. ceiling ${num(S.minCeil)}</span></div>
       <div class="sg-board">${tiles}</div>
-      <div class="sg-card">${panel}</div></div>`;
+      <div class="sg-card">${panel}</div>
+      <div class="jp-foot">
+        <span class="jp-hint">Click a question to put it on the TV. Played questions are crossed out: click one to play it again or reset it.</span>
+        <button class="mbtn warn" data-act="resetall" ${p.used.length || p.stage !== "idle" ? "" : "disabled"}>Reset board</button>
+      </div></div>`;
   }
   function drawBuild(){
     if (el.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -259,7 +279,11 @@
     el.addEventListener("click", async e => {
       const b = e.target.closest("button"); if (!b || b.disabled) return;
       const d = b.dataset, i = d.i !== undefined ? +d.i : null;
-      if (d.ask !== undefined) ask(+d.ask);
+      if (d.ask !== undefined) {
+        const i = +d.ask;
+        // a played question: offer to play it again or reset it (like a used Jeopardy question)
+        if (S.play.stage === "idle" && S.play.used.includes(i)) { S.play.sel = i; draw(); } else ask(i);
+      }
       else if (d.team) setTeam(d.team);
       else if (d.wq) { const t = team(); if (t) setWager(Number(d.wq) === 1 ? maxBet(t) : Math.round(maxBet(t) * Number(d.wq) / 50) * 50); draw(); }
       else if (d.pick !== undefined) pick(+d.pick);
@@ -273,6 +297,10 @@
         case "changeteam": Object.assign(S.play, { stage: "question", team: null, phoneBet: null }); clearPhoneBet(); persist(); tv(); draw(); break;
         case "rewager": { S.play.stage = "wager"; S.play.phoneBet = null; const bz = api.buzz(), t = team(); if (bz && t && bz.isFb(t.id)) bz.wagerAsk(t.id, maxBet(t)); persist(); tv(); draw(); break; }
         case "next": next(); break;
+        case "replay": { const i = S.play.sel; S.play.sel = null; ask(i); break; }
+        case "resetq": resetQuestion(S.play.sel); break;
+        case "unsel": S.play.sel = null; draw(); break;
+        case "resetall": resetBoard(); break;
         case "undo": undo(); break;
         case "tvidle": api.tv.show(tvData()); break;
         case "addq": S.qs.push(blankQ()); persist(true); drawBuild(); { const ts = el.querySelectorAll('textarea[data-f="q"]'); if (ts.length) ts[ts.length - 1].focus(); } break;
